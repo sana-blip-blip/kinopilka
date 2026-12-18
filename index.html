@@ -134,56 +134,77 @@
     <section id="libraryView" class="space-y-4">
       <!-- Filter Bar -->
       <div class="bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 rounded-2xl p-3.5 sm:p-4 shadow-sm space-y-3">
-        <div class="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
-          <!-- Status Tabs -->
-          <div class="flex items-center gap-1 bg-stone-100 dark:bg-zinc-800/80 p-1 rounded-xl overflow-x-auto no-scrollbar" id="statusTabs"></div>
+        <!-- Row 1: Search + Visible View Mode Buttons -->
+        <div class="flex flex-col lg:flex-row gap-2.5 items-stretch lg:items-center justify-between">
+          <div class="relative flex-1 lg:max-w-sm">
+            <i data-lucide="search" class="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="searchInput" type="text" placeholder="Поиск по названию, описанию, заметке..." class="w-full pl-9 pr-8 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/40 focus:border-violet-500 transition" />
+            <button id="btnClearSearch" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 dark:hover:text-zinc-200" title="Очистить">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
 
-          <!-- Search + View Switch -->
-          <div class="flex items-center gap-2">
-            <div class="relative flex-1 md:w-64">
-              <i data-lucide="search" class="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-              <input id="searchInput" type="text" placeholder="Поиск по названию, заметке..." class="w-full pl-9 pr-8 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/40 focus:border-violet-500 transition" />
-              <button id="btnClearSearch" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 dark:hover:text-zinc-200" title="Очистить">
-                <i data-lucide="x" class="w-3.5 h-3.5"></i>
-              </button>
-            </div>
-            <div class="relative shrink-0">
-              <select id="viewSelect" title="Вид отображения (как в проводнике)" class="appearance-none pl-3 pr-7 py-2 rounded-xl bg-stone-100 dark:bg-zinc-800/80 border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-violet-500/40 cursor-pointer">
-                <option value="cards_lg">⬜ Крупные постеры</option>
-                <option value="cards_md">▣ Обычные</option>
-                <option value="cards_sm">▦ Мелкие значки</option>
-                <option value="tiles">▤ Плитка</option>
-                <option value="table">☰ Таблица</option>
-              </select>
-              <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-stone-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"></i>
-            </div>
+          <!-- Explorer-style View Mode Switcher (always visible) -->
+          <div class="flex items-center gap-1 bg-stone-100 dark:bg-zinc-800/80 p-1 rounded-xl overflow-x-auto no-scrollbar" id="viewModeBar">
+            <span class="hidden sm:inline text-[10px] font-bold uppercase tracking-wider text-stone-400 px-2 shrink-0">Вид:</span>
+            <button type="button" data-view-mode="cards_lg" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition">Крупные</button>
+            <button type="button" data-view-mode="cards_md" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition">Обычные</button>
+            <button type="button" data-view-mode="cards_sm" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition">Мелкие</button>
+            <button type="button" data-view-mode="tiles" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition">Плитка</button>
+            <button type="button" data-view-mode="table" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition">Таблица</button>
           </div>
         </div>
 
-        <!-- Category Chips & Dropdowns -->
-        <div class="flex flex-col lg:flex-row gap-3 items-start lg:items-center justify-between pt-2 border-t border-stone-100 dark:border-zinc-800">
-          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full pb-0.5" id="categoryChips"></div>
-
-          <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-            <select id="ratingFilter" class="px-3 py-1.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-violet-500/40">
-              <option value="all">Оценка: любая</option>
-              <option value="rated">Оценённые</option>
-              <option value="both_rated">Оценили оба</option>
-              <option value="unrated">Без оценки</option>
-              <option value="high">Высокие (8+)</option>
-              <option value="disagree">Споры (разница ≥ 2)</option>
-            </select>
-
-            <select id="sortSelect" class="px-3 py-1.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-violet-500/40">
-              <option value="recent">Сначала новые</option>
-              <option value="avg_desc">Средняя оценка ↓</option>
-              <option value="avg_asc">Средняя оценка ↑</option>
-              <option value="a_desc">Оценка партнёра 1 ↓</option>
-              <option value="b_desc">Оценка партнёра 2 ↓</option>
-              <option value="title_asc">По названию (А–Я)</option>
-              <option value="duration_asc">По длительности ↑</option>
-            </select>
+        <!-- Row 2: Compact Dropdown Filters (Include ✓ / Exclude ✕) -->
+        <div class="pt-2.5 border-t border-stone-100 dark:border-zinc-800 flex flex-wrap items-center gap-2">
+          <!-- Status Dropdown -->
+          <div class="relative" id="statusDropdownWrap">
+            <button type="button" id="btnStatusDropdown" class="px-3 py-1.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-200 hover:border-stone-400 dark:hover:border-zinc-500 transition flex items-center gap-1.5">
+              <span id="statusDropdownLabel">Статусы</span>
+              <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-stone-400"></i>
+            </button>
+            <div id="statusFilterMenu" class="hidden absolute left-0 top-full mt-1.5 w-64 rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 shadow-xl z-40 p-2 space-y-1">
+              <div id="statusTabs" class="space-y-0.5"></div>
+              <div class="pt-1.5 mt-1 border-t border-stone-100 dark:border-zinc-800 flex items-center justify-between px-1.5 text-[10px] text-stone-400">
+                <span>1 клик: ✓ · 2: ✕ · 3: сброс</span>
+                <button type="button" id="btnClearStatusFilter" class="font-semibold text-violet-600 dark:text-violet-400 hover:underline">Сбросить</button>
+              </div>
+            </div>
           </div>
+
+          <!-- Category Dropdown -->
+          <div class="relative" id="categoryDropdownWrap">
+            <button type="button" id="btnCategoryDropdown" class="px-3 py-1.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-200 hover:border-stone-400 dark:hover:border-zinc-500 transition flex items-center gap-1.5">
+              <span id="categoryDropdownLabel">Категории</span>
+              <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-stone-400"></i>
+            </button>
+            <div id="categoryFilterMenu" class="hidden absolute left-0 top-full mt-1.5 w-64 max-h-80 overflow-y-auto rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 shadow-xl z-40 p-2 space-y-1">
+              <div id="categoryChips" class="space-y-0.5"></div>
+              <div class="pt-1.5 mt-1 border-t border-stone-100 dark:border-zinc-800 flex items-center justify-between px-1.5 text-[10px] text-stone-400">
+                <span>1 клик: ✓ · 2: ✕ · 3: сброс</span>
+                <button type="button" id="btnClearCatFilter" class="font-semibold text-violet-600 dark:text-violet-400 hover:underline">Сбросить</button>
+              </div>
+            </div>
+          </div>
+
+          <select id="ratingFilter" class="px-3 py-1.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-violet-500/40 cursor-pointer">
+            <option value="all">Оценка: любая</option>
+            <option value="rated">Оценённые</option>
+            <option value="both_rated">Оценили оба</option>
+            <option value="unrated">Без оценки</option>
+            <option value="high">Высокие (8+)</option>
+            <option value="disagree">Споры (разница ≥ 2)</option>
+          </select>
+
+          <select id="sortSelect" class="px-3 py-1.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-violet-500/40 cursor-pointer ml-auto">
+            <option value="recent">Сначала новые</option>
+            <option value="avg_desc">Средняя оценка ↓</option>
+            <option value="avg_asc">Средняя оценка ↑</option>
+            <option value="a_desc">Оценка партнёра 1 ↓</option>
+            <option value="b_desc">Оценка партнёра 2 ↓</option>
+            <option value="title_asc">По названию (А–Я)</option>
+            <option value="duration_asc">По длительности ↑</option>
+          </select>
         </div>
       </div>
 
@@ -812,8 +833,12 @@
 
     let state = loadState();
     let ui = {
-      status: 'all',
+      status: 'all', // kept for backwards compatibility
       category: 'all',
+      includeStatuses: [],
+      excludeStatuses: [],
+      includeCategories: [],
+      excludeCategories: [],
       ratingFilter: 'all',
       sort: 'recent',
       search: '',
@@ -933,8 +958,10 @@
     function getFilteredItems() {
       const q = ui.search.trim().toLowerCase();
       let list = state.items.filter(item => {
-        if (ui.status !== 'all' && item.status !== ui.status) return false;
-        if (ui.category !== 'all' && item.category !== ui.category) return false;
+        if (ui.excludeStatuses.includes(item.status)) return false;
+        if (ui.includeStatuses.length > 0 && !ui.includeStatuses.includes(item.status)) return false;
+        if (ui.excludeCategories.includes(item.category)) return false;
+        if (ui.includeCategories.length > 0 && !ui.includeCategories.includes(item.category)) return false;
         if (q) {
           const hay = [item.title, item.description, item.note, item.commentA, item.commentB, item.duration, getCategoryMeta(item.category).label].join(' ').toLowerCase();
           if (!hay.includes(q)) return false;
@@ -1043,55 +1070,98 @@
         { key: 'dropped', label: 'Отложено' },
       ];
 
-      document.getElementById('statusTabs').innerHTML = statusOptions.map(o => {
-        const active = ui.status === o.key;
-        return `<button data-status="${o.key}" class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 ${
-          active
-            ? 'bg-white dark:bg-zinc-900 text-stone-900 dark:text-white shadow-sm'
-            : 'text-stone-500 dark:text-zinc-400 hover:text-stone-800 dark:hover:text-zinc-200'
-        }">
-          <span>${o.label}</span>
-          <span class="text-[10px] px-1.5 py-0.5 rounded-full ${active ? 'bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300' : 'text-stone-400'}">${counts[o.key]}</span>
+      const triBoxHtml = (mode) => {
+        if (mode === 'include') {
+          return '<span class="w-4 h-4 rounded-md bg-emerald-600 text-white flex items-center justify-center text-[10px] font-extrabold shrink-0">✓</span>';
+        }
+        if (mode === 'exclude') {
+          return '<span class="w-4 h-4 rounded-md bg-rose-600 text-white flex items-center justify-center text-[10px] font-extrabold shrink-0">✕</span>';
+        }
+        return '<span class="w-4 h-4 rounded-md border border-stone-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 shrink-0"></span>';
+      };
+
+      const statusNone = ui.includeStatuses.length === 0 && ui.excludeStatuses.length === 0;
+      const statusBtn = document.getElementById('btnStatusDropdown');
+      const statusLabel = document.getElementById('statusDropdownLabel');
+      const statusActiveCount = ui.includeStatuses.length + ui.excludeStatuses.length;
+      if (statusLabel) {
+        statusLabel.textContent = statusActiveCount ? `Статусы (${statusActiveCount})` : 'Статусы';
+      }
+      if (statusBtn) {
+        statusBtn.className = statusActiveCount
+          ? 'px-3 py-1.5 rounded-xl bg-violet-50 dark:bg-violet-950/40 border border-violet-300 dark:border-violet-700 text-xs font-bold text-violet-700 dark:text-violet-300 transition flex items-center gap-1.5'
+          : 'px-3 py-1.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-200 hover:border-stone-400 dark:hover:border-zinc-500 transition flex items-center gap-1.5';
+      }
+
+      document.getElementById('statusTabs').innerHTML = statusOptions
+        .filter(o => o.key !== 'all')
+        .map(o => {
+          const mode = ui.includeStatuses.includes(o.key) ? 'include' : (ui.excludeStatuses.includes(o.key) ? 'exclude' : 'none');
+          const rowText = mode === 'exclude' ? 'text-rose-600 dark:text-rose-400 line-through' : (mode === 'include' ? 'text-emerald-700 dark:text-emerald-300 font-bold' : 'text-stone-700 dark:text-zinc-200');
+          return `<button type="button" data-status="${o.key}" class="w-full px-2.5 py-2 rounded-xl hover:bg-stone-100 dark:hover:bg-zinc-800 transition flex items-center justify-between gap-2 text-xs">
+            <span class="flex items-center gap-2 min-w-0">
+              ${triBoxHtml(mode)}
+              <span class="truncate ${rowText}">${o.label}</span>
+            </span>
+            <span class="text-[10px] text-stone-400 shrink-0">${counts[o.key]}</span>
+          </button>`;
+        }).join('');
+
+      const catNone = ui.includeCategories.length === 0 && ui.excludeCategories.length === 0;
+      const catBtn = document.getElementById('btnCategoryDropdown');
+      const catLabel = document.getElementById('categoryDropdownLabel');
+      const catActiveCount = ui.includeCategories.length + ui.excludeCategories.length;
+      if (catLabel) {
+        catLabel.textContent = catActiveCount ? `Категории (${catActiveCount})` : 'Категории';
+      }
+      if (catBtn) {
+        catBtn.className = catActiveCount
+          ? 'px-3 py-1.5 rounded-xl bg-violet-50 dark:bg-violet-950/40 border border-violet-300 dark:border-violet-700 text-xs font-bold text-violet-700 dark:text-violet-300 transition flex items-center gap-1.5'
+          : 'px-3 py-1.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-200 hover:border-stone-400 dark:hover:border-zinc-500 transition flex items-center gap-1.5';
+      }
+
+      document.getElementById('categoryChips').innerHTML = Object.entries(getCategories()).map(([key, meta]) => {
+        const mode = ui.includeCategories.includes(key) ? 'include' : (ui.excludeCategories.includes(key) ? 'exclude' : 'none');
+        const rowText = mode === 'exclude' ? 'text-rose-600 dark:text-rose-400 line-through' : (mode === 'include' ? 'text-emerald-700 dark:text-emerald-300 font-bold' : 'text-stone-700 dark:text-zinc-200');
+        const cnt = state.items.filter(i => i.category === key).length;
+        return `<button type="button" data-cat="${escapeHtml(key)}" class="w-full px-2.5 py-2 rounded-xl hover:bg-stone-100 dark:hover:bg-zinc-800 transition flex items-center justify-between gap-2 text-xs">
+          <span class="flex items-center gap-2 min-w-0">
+            ${triBoxHtml(mode)}
+            <span class="truncate ${rowText}">${escapeHtml(meta.emoji)} ${escapeHtml(meta.plural || meta.label)}</span>
+          </span>
+          <span class="text-[10px] text-stone-400 shrink-0">${cnt}</span>
         </button>`;
       }).join('');
 
-      const catItems = [
-        { key: 'all', label: 'Все категории', emoji: '🗂️', count: state.items.length },
-        ...Object.entries(getCategories()).map(([key, meta]) => ({
-          key,
-          label: meta.plural || meta.label,
-          emoji: meta.emoji,
-          count: state.items.filter(i => i.category === key).length,
-        }))
-      ];
-
-      document.getElementById('categoryChips').innerHTML = catItems.map(c => {
-        const active = ui.category === c.key;
-        return `<button data-cat="${c.key}" class="px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition flex items-center gap-1.5 ${
-          active
-            ? 'bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-stone-900 dark:border-zinc-100'
-            : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200 dark:border-zinc-700 hover:border-stone-400 dark:hover:border-zinc-500'
-        }">
-          <span>${c.emoji}</span>
-          <span>${c.label}</span>
-          <span class="opacity-65 text-[10px]">${c.count}</span>
-        </button>`;
-      }).join('');
-
-      // View mode dropdown
-      const vSel = document.getElementById('viewSelect');
-      if (vSel) vSel.value = ui.view;
+      // View mode bar active state
+      document.querySelectorAll('#viewModeBar [data-view-mode]').forEach(btn => {
+        const active = btn.dataset.viewMode === ui.view;
+        btn.className = active
+          ? 'px-2.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition bg-white dark:bg-zinc-900 text-violet-600 dark:text-violet-400 shadow-sm'
+          : 'px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100';
+      });
 
       document.getElementById('btnClearSearch').classList.toggle('hidden', !ui.search);
 
-      const hasFilters = ui.status !== 'all' || ui.category !== 'all' || ui.ratingFilter !== 'all' || ui.search.trim() !== '';
+      const hasFilters = !statusNone || !catNone || ui.ratingFilter !== 'all' || ui.search.trim() !== '';
       document.getElementById('btnResetFilters').classList.toggle('hidden', !hasFilters);
     }
 
     function renderItems() {
       const list = getFilteredItems();
       const container = document.getElementById('itemsContainer');
-      document.getElementById('resultsCount').textContent = `Показано: ${list.length} из ${state.items.length}`;
+      const parts = [`Показано: ${list.length} из ${state.items.length}`];
+      const incLabels = [
+        ...ui.includeStatuses.map(k => STATUSES[k]?.label || k),
+        ...ui.includeCategories.map(k => getCategoryMeta(k).label),
+      ];
+      const excLabels = [
+        ...ui.excludeStatuses.map(k => STATUSES[k]?.label || k),
+        ...ui.excludeCategories.map(k => getCategoryMeta(k).label),
+      ];
+      if (incLabels.length) parts.push(`Только: ${incLabels.join(', ')}`);
+      if (excLabels.length) parts.push(`Скрыто: ${excLabels.join(', ')}`);
+      document.getElementById('resultsCount').textContent = parts.join(' · ');
 
       if (list.length === 0) {
         container.innerHTML = `
@@ -1542,12 +1612,12 @@
       document.getElementById('editItemId').value = isEdit ? item.id : '';
       document.getElementById('fTitle').value = isEdit ? item.title : '';
       const fallbackCat = Object.keys(getCategories())[0] || 'movie';
-      const initialCat = isEdit ? item.category : (ui.category !== 'all' ? ui.category : fallbackCat);
+      const initialCat = isEdit ? item.category : (ui.includeCategories[0] || fallbackCat);
       renderCategorySelects(initialCat);
       document.getElementById('quickNewCatRow').classList.add('hidden');
       document.getElementById('quickCatName').value = '';
       document.getElementById('quickCatEmoji').value = '';
-      document.getElementById('fStatus').value = isEdit ? item.status : (ui.status !== 'all' ? ui.status : 'planned');
+      document.getElementById('fStatus').value = isEdit ? item.status : (ui.includeStatuses[0] || 'planned');
       document.getElementById('fDuration').value = isEdit ? (item.duration || '') : '';
       document.getElementById('fEpCurrent').value = isEdit && item.epCurrent != null ? item.epCurrent : '';
       document.getElementById('fEpTotal').value = isEdit && item.epTotal != null ? item.epTotal : '';
@@ -1689,19 +1759,87 @@
     document.getElementById('closeItemModal').addEventListener('click', closeItemModal);
     document.getElementById('btnCancelItem').addEventListener('click', closeItemModal);
 
-    // Delegate filter tabs & chips
+    function cycleFilterChip(includeArr, excludeArr, key) {
+      const inInc = includeArr.indexOf(key);
+      const inExc = excludeArr.indexOf(key);
+      if (inInc !== -1) {
+        // 2nd click: include -> exclude
+        includeArr.splice(inInc, 1);
+        excludeArr.push(key);
+      } else if (inExc !== -1) {
+        // 3rd click: exclude -> neutral
+        excludeArr.splice(inExc, 1);
+      } else {
+        // 1st click: neutral -> include
+        includeArr.push(key);
+      }
+    }
+
+    // Delegate filter tabs & chips (3-state include / exclude / neutral)
     document.getElementById('statusTabs').addEventListener('click', (e) => {
+      e.stopPropagation();
       const btn = e.target.closest('[data-status]');
       if (!btn) return;
-      ui.status = btn.dataset.status;
+      const key = btn.dataset.status;
+      if (key === 'all') {
+        ui.includeStatuses = [];
+        ui.excludeStatuses = [];
+      } else {
+        cycleFilterChip(ui.includeStatuses, ui.excludeStatuses, key);
+      }
       renderAll();
     });
 
     document.getElementById('categoryChips').addEventListener('click', (e) => {
+      e.stopPropagation();
       const btn = e.target.closest('[data-cat]');
       if (!btn) return;
-      ui.category = btn.dataset.cat;
+      const key = btn.dataset.cat;
+      if (key === 'all') {
+        ui.includeCategories = [];
+        ui.excludeCategories = [];
+      } else {
+        cycleFilterChip(ui.includeCategories, ui.excludeCategories, key);
+      }
       renderAll();
+    });
+
+    document.getElementById('statusFilterMenu').addEventListener('click', (e) => e.stopPropagation());
+    document.getElementById('categoryFilterMenu').addEventListener('click', (e) => e.stopPropagation());
+
+    document.getElementById('btnStatusDropdown').addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.getElementById('categoryFilterMenu').classList.add('hidden');
+      document.getElementById('statusFilterMenu').classList.toggle('hidden');
+    });
+
+    document.getElementById('btnCategoryDropdown').addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.getElementById('statusFilterMenu').classList.add('hidden');
+      document.getElementById('categoryFilterMenu').classList.toggle('hidden');
+    });
+
+    document.getElementById('btnClearStatusFilter').addEventListener('click', (e) => {
+      e.stopPropagation();
+      ui.includeStatuses = [];
+      ui.excludeStatuses = [];
+      renderAll();
+    });
+
+    document.getElementById('btnClearCatFilter').addEventListener('click', (e) => {
+      e.stopPropagation();
+      ui.includeCategories = [];
+      ui.excludeCategories = [];
+      renderAll();
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#statusDropdownWrap')) {
+        document.getElementById('statusFilterMenu')?.classList.add('hidden');
+      }
+      if (!e.target.closest('#categoryDropdownWrap')) {
+        document.getElementById('categoryFilterMenu')?.classList.add('hidden');
+      }
     });
 
     document.getElementById('searchInput').addEventListener('input', (e) => {
@@ -1724,8 +1862,10 @@
       ui.sort = e.target.value;
       renderAll();
     });
-    document.getElementById('viewSelect').addEventListener('change', (e) => {
-      ui.view = e.target.value;
+    document.getElementById('viewModeBar').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-view-mode]');
+      if (!btn) return;
+      ui.view = btn.dataset.viewMode;
       try { localStorage.setItem('kinopolka_view_mode_v1', ui.view); } catch(err) {}
       renderAll();
     });
@@ -1733,6 +1873,10 @@
     document.getElementById('btnResetFilters').addEventListener('click', () => {
       ui.status = 'all';
       ui.category = 'all';
+      ui.includeStatuses = [];
+      ui.excludeStatuses = [];
+      ui.includeCategories = [];
+      ui.excludeCategories = [];
       ui.ratingFilter = 'all';
       ui.search = '';
       document.getElementById('searchInput').value = '';
@@ -2097,7 +2241,8 @@
                 it.updatedAt = Date.now();
               }
             });
-            if (ui.category === key) ui.category = 'all';
+            ui.includeCategories = ui.includeCategories.filter(k => k !== key);
+            ui.excludeCategories = ui.excludeCategories.filter(k => k !== key);
             state.categoriesUpdatedAt = Date.now();
             saveState();
             renderCategoryManager();
@@ -2216,7 +2361,7 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        ['itemModal', 'randomModal', 'syncModal', 'confirmModal', 'posterLightbox'].forEach(id => {
+        ['itemModal', 'randomModal', 'syncModal', 'confirmModal', 'posterLightbox', 'statusFilterMenu', 'categoryFilterMenu'].forEach(id => {
           const el = document.getElementById(id);
           if (el) el.classList.add('hidden');
         });
