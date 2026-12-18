@@ -581,6 +581,17 @@
     </div>
   </div>
 
+  <!-- Modal: Poster Lightbox -->
+  <div id="posterLightbox" class="hidden fixed inset-0 z-[65] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 cursor-zoom-out">
+    <div class="relative max-w-2xl w-full flex flex-col items-center gap-3">
+      <button id="closePosterLightbox" class="self-end p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition" title="Закрыть">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+      <img id="posterLightboxImg" src="" alt="" class="max-h-[82vh] w-auto rounded-2xl shadow-2xl object-contain" />
+      <p id="posterLightboxTitle" class="text-sm font-bold text-white/95 text-center"></p>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div id="toastContainer" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[70] flex flex-col gap-2 items-center pointer-events-none"></div>
 
@@ -1168,7 +1179,7 @@
 
       // Cards Grid
       container.innerHTML = `
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
           ${list.map(item => {
             const cat = getCategoryMeta(item.category);
             const st = STATUSES[item.status] || STATUSES.planned;
@@ -1180,60 +1191,82 @@
             const pct = hasProgress ? Math.min(100, Math.round(((item.epCurrent || 0) / item.epTotal) * 100)) : 0;
 
             return `
-              <article class="card-hover bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 rounded-2xl p-4 flex flex-col justify-between gap-3.5 shadow-sm">
-                <div class="space-y-2.5">
-                  <div class="flex items-start justify-between gap-2">
-                    <div class="flex flex-wrap items-center gap-1.5">
-                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold ${cat.badge}">
-                        ${cat.emoji} ${cat.label}
-                      </span>
-                      <button data-action="toggle-status" data-id="${item.id}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium hover:opacity-80 transition ${st.badge}" title="Переключить статус">
-                        ${st.emoji} ${st.short}
+              <article class="card-hover bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 rounded-2xl overflow-hidden flex flex-col justify-between shadow-sm">
+                <div class="flex flex-col">
+                  <!-- Full-bleed dominant poster -->
+                  <div class="relative w-full ${item.poster ? 'aspect-[2/3] bg-stone-900/5 dark:bg-zinc-950' : 'h-36 bg-gradient-to-br from-stone-100 via-stone-50 to-violet-50/60 dark:from-zinc-800/80 dark:via-zinc-900 dark:to-violet-950/30'} overflow-hidden group">
+                    ${item.poster ? `
+                      <img src="${escapeHtml(item.poster)}" alt="${escapeHtml(item.title)}" loading="lazy" data-action="zoom-poster" data-id="${item.id}" onerror="this.style.display='none'" class="w-full h-full object-cover cursor-zoom-in transition-transform duration-300 group-hover:scale-[1.02]" />
+                      <button data-action="zoom-poster" data-id="${item.id}" class="absolute bottom-2.5 right-2.5 p-2 rounded-xl bg-black/55 hover:bg-black/75 text-white backdrop-blur-sm opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition" title="Открыть постер крупно">
+                        <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+                      </button>
+                    ` : `
+                      <button data-action="edit-poster" data-id="${item.id}" class="w-full h-full flex flex-col items-center justify-center gap-1.5 text-stone-400 dark:text-zinc-500 hover:text-violet-600 dark:hover:text-violet-400 transition">
+                        <i data-lucide="image-plus" class="w-6 h-6"></i>
+                        <span class="text-[11px] font-semibold">Добавить постер</span>
+                      </button>
+                    `}
+
+                    <!-- Overlay badges & edit button -->
+                    <div class="absolute top-2.5 left-2.5 right-2.5 flex items-start justify-between gap-2 pointer-events-none">
+                      <div class="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold shadow-sm backdrop-blur-sm ${cat.badge}">
+                          ${cat.emoji} ${cat.label}
+                        </span>
+                        <button data-action="toggle-status" data-id="${item.id}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium shadow-sm backdrop-blur-sm hover:opacity-90 transition ${st.badge}" title="Переключить статус">
+                          ${st.emoji} ${st.short}
+                        </button>
+                      </div>
+                      <button data-action="edit" data-id="${item.id}" class="pointer-events-auto p-1.5 rounded-xl bg-white/90 dark:bg-zinc-900/85 text-stone-600 dark:text-zinc-200 hover:text-violet-600 dark:hover:text-violet-400 shadow-sm backdrop-blur-sm border border-stone-200/70 dark:border-zinc-700/70 transition shrink-0" title="Редактировать">
+                        <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
                       </button>
                     </div>
-                    <button data-action="edit" data-id="${item.id}" class="p-1.5 -mr-1 -mt-1 rounded-xl text-stone-400 hover:text-stone-800 dark:hover:text-zinc-100 hover:bg-stone-100 dark:hover:bg-zinc-800 transition shrink-0" title="Редактировать и написать отзыв">
-                      <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-                    </button>
                   </div>
 
-                  ${item.poster ? `
-                    <div data-action="edit" data-id="${item.id}" class="relative w-full h-64 sm:h-72 rounded-xl overflow-hidden bg-stone-100 dark:bg-zinc-800 border border-stone-200/70 dark:border-zinc-700/70 cursor-pointer group">
-                      <img src="${escapeHtml(item.poster)}" alt="" loading="lazy" onerror="this.parentElement.style.display='none'" class="absolute inset-0 w-full h-full object-cover blur-xl scale-110 opacity-35 pointer-events-none" />
-                      <img src="${escapeHtml(item.poster)}" alt="" loading="lazy" onerror="this.parentElement.style.display='none'" class="relative w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.03]" />
+                  <!-- Card body -->
+                  <div class="p-4 space-y-2.5">
+                    <div>
+                      <h3 data-action="edit" data-id="${item.id}" class="text-base font-extrabold leading-snug cursor-pointer hover:text-violet-600 dark:hover:text-violet-400 transition">${escapeHtml(item.title)}</h3>
+                      ${(item.duration || item.note) ? `
+                        <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1 text-[11px] text-stone-500 dark:text-zinc-400">
+                          ${item.duration ? `<span class="inline-flex items-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i>${escapeHtml(item.duration)}</span>` : ''}
+                          ${item.note ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300 font-medium">${escapeHtml(item.note)}</span>` : ''}
+                        </div>
+                      ` : ''}
                     </div>
-                  ` : ''}
 
-                  <div>
-                    <h3 data-action="edit" data-id="${item.id}" class="text-[15px] font-bold leading-snug cursor-pointer hover:text-violet-600 dark:hover:text-violet-400 transition">${escapeHtml(item.title)}</h3>
-                    <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1 text-[11px] text-stone-500 dark:text-zinc-400">
-                      ${item.duration ? `<span class="inline-flex items-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i>${escapeHtml(item.duration)}</span>` : ''}
-                      ${item.note ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300 font-medium">${escapeHtml(item.note)}</span>` : ''}
+                    <!-- Description block (always visible in every card) -->
+                    <div data-action="edit-desc" data-id="${item.id}" class="cursor-pointer rounded-xl bg-stone-50/90 dark:bg-zinc-800/55 border border-stone-200/70 dark:border-zinc-700/60 p-2.5 hover:border-violet-300 dark:hover:border-violet-700 transition">
+                      <div class="text-[10px] font-bold uppercase tracking-wider text-stone-400 dark:text-zinc-500 mb-0.5">Описание</div>
+                      ${item.description
+                        ? `<p class="text-xs text-stone-700 dark:text-zinc-200 leading-relaxed line-clamp-3">${escapeHtml(item.description)}</p>`
+                        : `<p class="text-[11px] italic text-stone-400 dark:text-zinc-500">+ Добавить краткое описание...</p>`
+                      }
                     </div>
-                    ${item.description ? `<p class="text-xs text-stone-600 dark:text-zinc-300 leading-relaxed mt-2 line-clamp-3">${escapeHtml(item.description)}</p>` : ''}
+
+                    ${hasProgress ? `
+                      <div class="space-y-1 pt-0.5">
+                        <div class="flex items-center justify-between text-[11px]">
+                          <span class="text-stone-500 dark:text-zinc-400">Прогресс: <strong>${item.epCurrent || 0} / ${item.epTotal}</strong></span>
+                          <button data-action="inc-ep" data-id="${item.id}" class="px-2 py-0.5 rounded-md bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-300 font-semibold hover:bg-violet-100 dark:hover:bg-violet-900/50 transition">+1 серия</button>
+                        </div>
+                        <div class="h-1.5 rounded-full bg-stone-100 dark:bg-zinc-800 overflow-hidden">
+                          <div class="h-full rounded-full bg-violet-500 transition-all duration-300" style="width:${pct}%"></div>
+                        </div>
+                      </div>
+                    ` : ''}
+
+                    ${(item.commentA || item.commentB) ? `
+                      <div class="space-y-1 text-[11px] bg-stone-50 dark:bg-zinc-800/60 rounded-xl p-2.5 border border-stone-100 dark:border-zinc-800">
+                        ${item.commentA ? `<p class="text-stone-600 dark:text-zinc-300"><span class="font-semibold">${escapeHtml(pA.emoji)}</span> ${escapeHtml(item.commentA)}</p>` : ''}
+                        ${item.commentB ? `<p class="text-stone-600 dark:text-zinc-300"><span class="font-semibold">${escapeHtml(pB.emoji)}</span> ${escapeHtml(item.commentB)}</p>` : ''}
+                      </div>
+                    ` : ''}
                   </div>
-
-                  ${hasProgress ? `
-                    <div class="space-y-1 pt-0.5">
-                      <div class="flex items-center justify-between text-[11px]">
-                        <span class="text-stone-500 dark:text-zinc-400">Прогресс: <strong>${item.epCurrent || 0} / ${item.epTotal}</strong></span>
-                        <button data-action="inc-ep" data-id="${item.id}" class="px-2 py-0.5 rounded-md bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-300 font-semibold hover:bg-violet-100 dark:hover:bg-violet-900/50 transition">+1 серия</button>
-                      </div>
-                      <div class="h-1.5 rounded-full bg-stone-100 dark:bg-zinc-800 overflow-hidden">
-                        <div class="h-full rounded-full bg-violet-500 transition-all duration-300" style="width:${pct}%"></div>
-                      </div>
-                    </div>
-                  ` : ''}
-
-                  ${(item.commentA || item.commentB) ? `
-                    <div class="space-y-1 text-[11px] bg-stone-50 dark:bg-zinc-800/60 rounded-xl p-2.5 border border-stone-100 dark:border-zinc-800">
-                      ${item.commentA ? `<p class="text-stone-600 dark:text-zinc-300"><span class="font-semibold">${escapeHtml(pA.emoji)}</span> ${escapeHtml(item.commentA)}</p>` : ''}
-                      ${item.commentB ? `<p class="text-stone-600 dark:text-zinc-300"><span class="font-semibold">${escapeHtml(pB.emoji)}</span> ${escapeHtml(item.commentB)}</p>` : ''}
-                    </div>
-                  ` : ''}
                 </div>
 
                 <!-- Ratings Footer -->
-                <div class="pt-3 border-t border-stone-100 dark:border-zinc-800 flex items-center justify-between gap-2">
+                <div class="px-4 py-3 border-t border-stone-100 dark:border-zinc-800 flex items-center justify-between gap-2">
                   <div class="flex items-center gap-1.5">
                     <button data-action="quick-rate" data-id="${item.id}" data-who="A" class="px-2.5 py-1 rounded-xl border text-xs font-bold flex items-center gap-1 transition ${
                       item.ratingA != null
@@ -1448,6 +1481,8 @@
 
       if (focusWho === 'A') document.getElementById('fCommentA').focus();
       else if (focusWho === 'B') document.getElementById('fCommentB').focus();
+      else if (focusWho === 'desc') document.getElementById('fDescription').focus();
+      else if (focusWho === 'poster') document.getElementById('fPoster').focus();
       else if (!isEdit) document.getElementById('fTitle').focus();
 
       if (window.lucide) window.lucide.createIcons();
@@ -1628,6 +1663,17 @@
 
       if (action === 'edit') {
         openItemModal(item);
+      } else if (action === 'edit-desc') {
+        openItemModal(item, 'desc');
+      } else if (action === 'edit-poster') {
+        openItemModal(item, 'poster');
+      } else if (action === 'zoom-poster') {
+        if (item.poster) {
+          document.getElementById('posterLightboxImg').src = item.poster;
+          document.getElementById('posterLightboxTitle').textContent = item.title;
+          document.getElementById('posterLightbox').classList.remove('hidden');
+          if (window.lucide) window.lucide.createIcons();
+        }
       } else if (action === 'quick-rate') {
         const who = btn.dataset.who;
         openItemModal(item, who);
@@ -2060,6 +2106,12 @@
       if (fn) fn();
     });
 
+    document.getElementById('posterLightbox').addEventListener('click', (e) => {
+      if (e.target.id === 'posterLightbox' || e.target.id === 'posterLightboxImg' || e.target.closest('#closePosterLightbox')) {
+        document.getElementById('posterLightbox').classList.add('hidden');
+      }
+    });
+
     // Close modals on backdrop click or Escape
     ['itemModal', 'randomModal', 'syncModal', 'confirmModal'].forEach(id => {
       document.getElementById(id).addEventListener('click', (e) => {
@@ -2072,8 +2124,9 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        ['itemModal', 'randomModal', 'syncModal', 'confirmModal'].forEach(id => {
-          document.getElementById(id).classList.add('hidden');
+        ['itemModal', 'randomModal', 'syncModal', 'confirmModal', 'posterLightbox'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.classList.add('hidden');
         });
         if (spinTimer) clearInterval(spinTimer);
       }
