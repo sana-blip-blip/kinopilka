@@ -329,7 +329,7 @@
           <label class="block text-xs font-semibold text-stone-600 dark:text-zinc-300 mb-1.5">Постер (ссылка или файл)</label>
           <div class="flex items-start gap-3">
             <div id="fPosterPreviewWrap" class="hidden relative shrink-0">
-              <img id="fPosterPreview" src="" alt="Постер" class="w-14 h-20 rounded-xl object-cover border border-stone-200 dark:border-zinc-700 shadow-sm" />
+              <img id="fPosterPreview" src="" alt="Постер" class="w-20 h-28 rounded-xl object-cover border border-stone-200 dark:border-zinc-700 shadow-sm" />
               <button type="button" id="btnClearPoster" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center shadow hover:bg-rose-500" title="Убрать постер">✕</button>
             </div>
             <div class="flex-1 min-w-0 space-y-2">
@@ -344,6 +344,11 @@
               </div>
             </div>
           </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-stone-600 dark:text-zinc-300 mb-1.5">Краткое описание</label>
+          <textarea id="fDescription" rows="2" placeholder="О чём фильм, сериал или игра (1–2 предложения)..." class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-violet-500/40 resize-none"></textarea>
         </div>
 
         <div>
@@ -918,7 +923,7 @@
         if (ui.status !== 'all' && item.status !== ui.status) return false;
         if (ui.category !== 'all' && item.category !== ui.category) return false;
         if (q) {
-          const hay = [item.title, item.note, item.commentA, item.commentB, item.duration, getCategoryMeta(item.category).label].join(' ').toLowerCase();
+          const hay = [item.title, item.description, item.note, item.commentA, item.commentB, item.duration, getCategoryMeta(item.category).label].join(' ').toLowerCase();
           if (!hay.includes(q)) return false;
         }
         const avg = getAverage(item);
@@ -1118,10 +1123,15 @@
                     return `
                       <tr class="hover:bg-stone-50/80 dark:hover:bg-zinc-800/40 transition">
                         <td class="py-3 px-4 font-semibold text-stone-900 dark:text-zinc-100">
-                          <div class="flex items-center gap-2.5">
-                            ${item.poster ? `<img src="${escapeHtml(item.poster)}" alt="" loading="lazy" onerror="this.style.display='none'" class="w-8 h-11 rounded-md object-cover shrink-0 border border-stone-200 dark:border-zinc-700 cursor-pointer" data-action="edit" data-id="${item.id}" />` : ''}
-                            <span class="cursor-pointer hover:text-violet-600 dark:hover:text-violet-400" data-action="edit" data-id="${item.id}">${escapeHtml(item.title)}</span>
-                            ${item.note ? `<span class="text-[10px] font-normal px-2 py-0.5 rounded-full bg-stone-100 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400">${escapeHtml(item.note)}</span>` : ''}
+                          <div class="flex items-center gap-3">
+                            ${item.poster ? `<img src="${escapeHtml(item.poster)}" alt="" loading="lazy" onerror="this.style.display='none'" class="w-11 h-16 rounded-lg object-cover shrink-0 border border-stone-200 dark:border-zinc-700 shadow-sm cursor-pointer" data-action="edit" data-id="${item.id}" />` : ''}
+                            <div class="min-w-0">
+                              <div class="flex flex-wrap items-center gap-2">
+                                <span class="cursor-pointer hover:text-violet-600 dark:hover:text-violet-400" data-action="edit" data-id="${item.id}">${escapeHtml(item.title)}</span>
+                                ${item.note ? `<span class="text-[10px] font-normal px-2 py-0.5 rounded-full bg-stone-100 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400">${escapeHtml(item.note)}</span>` : ''}
+                              </div>
+                              ${item.description ? `<p class="text-[11px] font-normal text-stone-500 dark:text-zinc-400 mt-0.5 line-clamp-1 max-w-xs">${escapeHtml(item.description)}</p>` : ''}
+                            </div>
                           </div>
                         </td>
                         <td class="py-3 px-3 whitespace-nowrap">
@@ -1186,15 +1196,20 @@
                     </button>
                   </div>
 
-                  <div class="flex items-start gap-3">
-                    ${item.poster ? `<img src="${escapeHtml(item.poster)}" alt="" loading="lazy" onerror="this.style.display='none'" data-action="edit" data-id="${item.id}" class="w-16 h-24 sm:w-[72px] sm:h-[104px] rounded-xl object-cover shrink-0 border border-stone-200 dark:border-zinc-700 shadow-sm cursor-pointer" />` : ''}
-                    <div class="min-w-0 flex-1">
-                      <h3 data-action="edit" data-id="${item.id}" class="text-[15px] font-bold leading-snug cursor-pointer hover:text-violet-600 dark:hover:text-violet-400 transition">${escapeHtml(item.title)}</h3>
-                      <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1.5 text-[11px] text-stone-500 dark:text-zinc-400">
-                        ${item.duration ? `<span class="inline-flex items-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i>${escapeHtml(item.duration)}</span>` : ''}
-                        ${item.note ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300 font-medium">${escapeHtml(item.note)}</span>` : ''}
-                      </div>
+                  ${item.poster ? `
+                    <div data-action="edit" data-id="${item.id}" class="relative w-full h-64 sm:h-72 rounded-xl overflow-hidden bg-stone-100 dark:bg-zinc-800 border border-stone-200/70 dark:border-zinc-700/70 cursor-pointer group">
+                      <img src="${escapeHtml(item.poster)}" alt="" loading="lazy" onerror="this.parentElement.style.display='none'" class="absolute inset-0 w-full h-full object-cover blur-xl scale-110 opacity-35 pointer-events-none" />
+                      <img src="${escapeHtml(item.poster)}" alt="" loading="lazy" onerror="this.parentElement.style.display='none'" class="relative w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.03]" />
                     </div>
+                  ` : ''}
+
+                  <div>
+                    <h3 data-action="edit" data-id="${item.id}" class="text-[15px] font-bold leading-snug cursor-pointer hover:text-violet-600 dark:hover:text-violet-400 transition">${escapeHtml(item.title)}</h3>
+                    <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1 text-[11px] text-stone-500 dark:text-zinc-400">
+                      ${item.duration ? `<span class="inline-flex items-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i>${escapeHtml(item.duration)}</span>` : ''}
+                      ${item.note ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300 font-medium">${escapeHtml(item.note)}</span>` : ''}
+                    </div>
+                    ${item.description ? `<p class="text-xs text-stone-600 dark:text-zinc-300 leading-relaxed mt-2 line-clamp-3">${escapeHtml(item.description)}</p>` : ''}
                   </div>
 
                   ${hasProgress ? `
@@ -1418,6 +1433,7 @@
       document.getElementById('fCommentB').value = isEdit ? (item.commentB || '') : '';
       document.getElementById('fPoster').value = isEdit ? (item.poster || '') : '';
       updatePosterPreview(isEdit ? (item.poster || '') : '');
+      document.getElementById('fDescription').value = isEdit ? (item.description || '') : '';
       document.getElementById('fNote').value = isEdit ? (item.note || '') : '';
 
       ui.tempRatingA = isEdit ? item.ratingA : null;
@@ -1678,14 +1694,14 @@
       reader.onload = () => {
         const img = new Image();
         img.onload = () => {
-          const maxW = 360;
+          const maxW = 640;
           const scale = img.width > maxW ? (maxW / img.width) : 1;
           const canvas = document.createElement('canvas');
           canvas.width = Math.round(img.width * scale);
           canvas.height = Math.round(img.height * scale);
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.80);
           document.getElementById('fPoster').value = dataUrl;
           updatePosterPreview(dataUrl);
           showToast('Постер загружен и сжат');
@@ -1745,6 +1761,7 @@
         commentA: document.getElementById('fCommentA').value.trim(),
         commentB: document.getElementById('fCommentB').value.trim(),
         poster: document.getElementById('fPoster').value.trim(),
+        description: document.getElementById('fDescription').value.trim(),
         note: document.getElementById('fNote').value.trim(),
         updatedAt: Date.now(),
       };
@@ -1822,10 +1839,11 @@
         const cat = getCategoryMeta(pick.category);
         box.innerHTML = `
           <div class="slot-tick space-y-2 flex flex-col items-center">
-            ${pick.poster ? `<img src="${escapeHtml(pick.poster)}" alt="" onerror="this.style.display='none'" class="w-20 h-28 rounded-xl object-cover shadow-md border border-stone-200 dark:border-zinc-700" />` : ''}
+            ${pick.poster ? `<img src="${escapeHtml(pick.poster)}" alt="" onerror="this.style.display='none'" class="w-36 h-52 rounded-2xl object-cover shadow-lg border border-stone-200 dark:border-zinc-700" />` : ''}
             <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${cat.badge}">${cat.emoji} ${cat.label}</span>
             <div class="text-lg font-extrabold tracking-tight">${escapeHtml(pick.title)}</div>
             ${pick.duration ? `<div class="text-xs text-stone-500 dark:text-zinc-400">⏱ ${escapeHtml(pick.duration)}</div>` : ''}
+            ${pick.description ? `<p class="text-[11px] text-stone-500 dark:text-zinc-400 max-w-xs leading-relaxed line-clamp-2">${escapeHtml(pick.description)}</p>` : ''}
           </div>
         `;
         ticks++;
@@ -1972,7 +1990,7 @@
     });
 
     document.getElementById('btnExportCsv').addEventListener('click', () => {
-      const headers = ['Название', 'Категория', 'Статус', 'Длительность', `Оценка (${state.profiles.A.name})`, `Оценка (${state.profiles.B.name})`, 'Средняя', 'Отзыв A', 'Отзыв B', 'Заметка'];
+      const headers = ['Название', 'Категория', 'Статус', 'Длительность', `Оценка (${state.profiles.A.name})`, `Оценка (${state.profiles.B.name})`, 'Средняя', 'Отзыв A', 'Отзыв B', 'Описание', 'Заметка'];
       const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
       const rows = state.items.map(i => [
         i.title,
@@ -1984,6 +2002,7 @@
         getAverage(i) != null ? formatScore(getAverage(i)) : '',
         i.commentA || '',
         i.commentB || '',
+        i.description || '',
         i.note || '',
       ].map(esc).join(','));
       const csv = '\uFEFF' + [headers.map(esc).join(','), ...rows].join('\n');
