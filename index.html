@@ -264,14 +264,16 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs font-semibold text-stone-600 dark:text-zinc-300 mb-1.5">Категория</label>
-            <select id="fCategory" class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/40">
-              <option value="movie">🎬 Фильм</option>
-              <option value="series">📺 Сериал</option>
-              <option value="anime">🌸 Аниме</option>
-              <option value="cartoon">✨ Мультфильм</option>
-              <option value="game">🎮 Игра</option>
-            </select>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="block text-xs font-semibold text-stone-600 dark:text-zinc-300">Категория</label>
+              <button type="button" id="btnToggleNewCat" class="text-[11px] font-semibold text-violet-600 dark:text-violet-400 hover:underline">+ Своя</button>
+            </div>
+            <select id="fCategory" class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/40"></select>
+            <div id="quickNewCatRow" class="hidden mt-2 flex items-center gap-1.5">
+              <input id="quickCatEmoji" type="text" maxlength="2" placeholder="🏷️" class="w-10 text-center py-1.5 rounded-lg bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-sm" />
+              <input id="quickCatName" type="text" maxlength="28" placeholder="Название категории" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs focus:outline-none focus:ring-2 focus:ring-violet-500/40" />
+              <button type="button" id="btnQuickAddCat" class="px-2.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold shrink-0">Ок</button>
+            </div>
           </div>
 
           <div>
@@ -324,6 +326,27 @@
         </div>
 
         <div>
+          <label class="block text-xs font-semibold text-stone-600 dark:text-zinc-300 mb-1.5">Постер (ссылка или файл)</label>
+          <div class="flex items-start gap-3">
+            <div id="fPosterPreviewWrap" class="hidden relative shrink-0">
+              <img id="fPosterPreview" src="" alt="Постер" class="w-14 h-20 rounded-xl object-cover border border-stone-200 dark:border-zinc-700 shadow-sm" />
+              <button type="button" id="btnClearPoster" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center shadow hover:bg-rose-500" title="Убрать постер">✕</button>
+            </div>
+            <div class="flex-1 min-w-0 space-y-2">
+              <input id="fPoster" type="text" placeholder="Вставьте ссылку (https://...) или загрузите файл" class="w-full px-3 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs focus:outline-none focus:ring-2 focus:ring-violet-500/40" />
+              <div class="flex items-center gap-2">
+                <label class="px-3 py-1.5 rounded-lg border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11px] font-semibold text-stone-700 dark:text-zinc-200 cursor-pointer hover:bg-stone-50 dark:hover:bg-zinc-800 transition inline-flex items-center gap-1.5">
+                  <i data-lucide="image-plus" class="w-3.5 h-3.5 text-violet-500"></i>
+                  Загрузить с устройства
+                  <input id="fPosterFile" type="file" accept="image/*" class="hidden" />
+                </label>
+                <span class="text-[10px] text-stone-400">Сожмётся автоматически</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
           <label class="block text-xs font-semibold text-stone-600 dark:text-zinc-300 mb-1.5">Общая заметка / тег</label>
           <input id="fNote" type="text" placeholder="Например: с батьком, на Хэллоуин, посоветовал друг" class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/40" />
         </div>
@@ -366,14 +389,7 @@
           <option value="all_unwatched">Не просмотренные</option>
           <option value="any">Любое из всего списка</option>
         </select>
-        <select id="rndCategory" class="px-3 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-medium">
-          <option value="all">Любая категория</option>
-          <option value="movie">Фильмы</option>
-          <option value="series">Сериалы</option>
-          <option value="anime">Аниме</option>
-          <option value="cartoon">Мультфильмы</option>
-          <option value="game">Игры</option>
-        </select>
+        <select id="rndCategory" class="px-3 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-medium"></select>
       </div>
 
       <div id="rndResultBox" class="rounded-2xl border-2 border-dashed border-stone-200 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-800/50 p-6 text-center min-h-[132px] flex flex-col items-center justify-center">
@@ -482,6 +498,22 @@
           </button>
         </div>
 
+        <!-- Category Manager -->
+        <div class="space-y-3 pt-4 border-t border-stone-100 dark:border-zinc-800">
+          <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-stone-400">Категории</h4>
+            <p class="text-[11px] text-stone-500 dark:text-zinc-400 mt-0.5">Можно переименовывать существующие или добавлять свои (например: Дорамы, Книги, Шоу).</p>
+          </div>
+          <div id="categoryManagerList" class="space-y-2"></div>
+          <div class="flex items-center gap-2 pt-1">
+            <input id="newCatEmoji" type="text" maxlength="2" placeholder="🏷️" class="w-11 text-center py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-sm" />
+            <input id="newCatName" type="text" maxlength="28" placeholder="Новая категория..." class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs focus:outline-none focus:ring-2 focus:ring-violet-500/40" />
+            <button type="button" id="btnAddCategory" class="px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold shrink-0 transition">
+              Добавить
+            </button>
+          </div>
+        </div>
+
         <!-- Sync Info -->
         <div class="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-900/50 space-y-2.5">
           <h4 class="text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
@@ -550,13 +582,115 @@
   <script>
     const STORAGE_KEY = 'kinopolka_couple_tracker_v1';
 
-    const CATEGORIES = {
+    const DEFAULT_CATEGORIES = {
       movie:   { label: 'Фильм',       plural: 'Фильмы',       emoji: '🎬', badge: 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border-rose-200/70 dark:border-rose-800/50', bar: '#E11D48' },
       series:  { label: 'Сериал',      plural: 'Сериалы',      emoji: '📺', badge: 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border-blue-200/70 dark:border-blue-800/50', bar: '#2563EB' },
       anime:   { label: 'Аниме',       plural: 'Аниме',        emoji: '🌸', badge: 'bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300 border-violet-200/70 dark:border-violet-800/50', bar: '#7C3AED' },
       cartoon: { label: 'Мультфильм',  plural: 'Мультфильмы',  emoji: '✨', badge: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200/70 dark:border-amber-800/50', bar: '#D97706' },
       game:    { label: 'Игра',        plural: 'Игры',         emoji: '🎮', badge: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200/70 dark:border-emerald-800/50', bar: '#059669' },
     };
+
+    const CUSTOM_CAT_STYLES = [
+      { badge: 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-950/60 dark:text-fuchsia-300 border-fuchsia-200/70 dark:border-fuchsia-800/50', bar: '#C026D3' },
+      { badge: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300 border-cyan-200/70 dark:border-cyan-800/50', bar: '#0891B2' },
+      { badge: 'bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300 border-orange-200/70 dark:border-orange-800/50', bar: '#EA580C' },
+      { badge: 'bg-lime-100 text-lime-800 dark:bg-lime-950/60 dark:text-lime-300 border-lime-200/70 dark:border-lime-800/50', bar: '#65A30D' },
+      { badge: 'bg-pink-100 text-pink-700 dark:bg-pink-950/60 dark:text-pink-300 border-pink-200/70 dark:border-pink-800/50', bar: '#DB2777' },
+      { badge: 'bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300 border-teal-200/70 dark:border-teal-800/50', bar: '#0D9488' },
+    ];
+
+    function cloneDefaultCategories() {
+      return JSON.parse(JSON.stringify(DEFAULT_CATEGORIES));
+    }
+
+    function getCategories() {
+      if (state && state.categories && typeof state.categories === 'object' && Object.keys(state.categories).length > 0) {
+        return state.categories;
+      }
+      return DEFAULT_CATEGORIES;
+    }
+
+    function getCategoryMeta(key) {
+      const cats = getCategories();
+      if (cats[key]) return cats[key];
+      return {
+        label: key || 'Другое',
+        plural: key || 'Другое',
+        emoji: '🏷️',
+        badge: 'bg-stone-100 text-stone-700 dark:bg-zinc-800 dark:text-zinc-300 border-stone-200 dark:border-zinc-700',
+        bar: '#64748B',
+      };
+    }
+
+    function pickCustomCatStyle() {
+      const count = Object.keys(getCategories()).length;
+      return CUSTOM_CAT_STYLES[count % CUSTOM_CAT_STYLES.length];
+    }
+
+    function createCustomCategory(name, emoji) {
+      const cleanName = String(name || '').trim().slice(0, 28);
+      if (!cleanName) return null;
+      const cleanEmoji = String(emoji || '').trim().slice(0, 2) || '🏷️';
+      if (!state.categories || typeof state.categories !== 'object') {
+        state.categories = cloneDefaultCategories();
+      }
+      for (const [k, v] of Object.entries(state.categories)) {
+        if ((v.label || '').toLowerCase() === cleanName.toLowerCase()) {
+          return k;
+        }
+      }
+      const key = 'cat_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      const style = pickCustomCatStyle();
+      state.categories[key] = {
+        label: cleanName,
+        plural: cleanName,
+        emoji: cleanEmoji,
+        badge: style.badge,
+        bar: style.bar,
+        custom: true,
+      };
+      state.categoriesUpdatedAt = Date.now();
+      saveState();
+      return key;
+    }
+
+    function renderCategorySelects(selectedItemCat = null) {
+      const cats = getCategories();
+      const entries = Object.entries(cats);
+
+      const fSel = document.getElementById('fCategory');
+      if (fSel) {
+        const current = selectedItemCat ?? fSel.value;
+        fSel.innerHTML = entries.map(([k, m]) =>
+          `<option value="${escapeHtml(k)}">${escapeHtml(m.emoji)} ${escapeHtml(m.label)}</option>`
+        ).join('');
+        if (current && cats[current]) fSel.value = current;
+        else if (entries.length) fSel.value = entries[0][0];
+      }
+
+      const rSel = document.getElementById('rndCategory');
+      if (rSel) {
+        const current = rSel.value || 'all';
+        rSel.innerHTML = `<option value="all">Любая категория</option>` + entries.map(([k, m]) =>
+          `<option value="${escapeHtml(k)}">${escapeHtml(m.emoji)} ${escapeHtml(m.plural || m.label)}</option>`
+        ).join('');
+        rSel.value = (current === 'all' || cats[current]) ? current : 'all';
+      }
+    }
+
+    function renderCategoryManager() {
+      const wrap = document.getElementById('categoryManagerList');
+      if (!wrap) return;
+      const cats = getCategories();
+      wrap.innerHTML = Object.entries(cats).map(([key, meta]) => `
+        <div class="flex items-center gap-2 p-2 rounded-xl bg-stone-50 dark:bg-zinc-800/60 border border-stone-200/80 dark:border-zinc-700/80" data-cat-row="${escapeHtml(key)}">
+          <input type="text" maxlength="2" data-cat-emoji="${escapeHtml(key)}" value="${escapeHtml(meta.emoji || '🏷️')}" class="w-9 text-center py-1 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-sm" />
+          <input type="text" maxlength="28" data-cat-name="${escapeHtml(key)}" value="${escapeHtml(meta.label || '')}" class="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-xs font-medium" />
+          <button type="button" data-cat-save="${escapeHtml(key)}" class="px-2.5 py-1 rounded-lg bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11px] font-semibold hover:opacity-90 shrink-0" title="Сохранить название">✓</button>
+          ${meta.custom ? `<button type="button" data-cat-del="${escapeHtml(key)}" class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 shrink-0" title="Удалить категорию">✕</button>` : ''}
+        </div>
+      `).join('');
+    }
 
     const STATUSES = {
       planned:  { label: 'В планах',    short: 'В планах',    emoji: '📌', badge: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60' },
@@ -651,6 +785,8 @@
         },
         activeProfile: 'A',
         darkMode: false,
+        categories: cloneDefaultCategories(),
+        categoriesUpdatedAt: 0,
         items: getSeedItems(),
         deletedIds: {},
       };
@@ -686,7 +822,10 @@
           profiles: {
             A: { name: parsed.profiles?.A?.name || 'Я', emoji: parsed.profiles?.A?.emoji || '💖' },
             B: { name: parsed.profiles?.B?.name || 'Парень', emoji: parsed.profiles?.B?.emoji || '💙' },
-          }
+          },
+          categories: (parsed.categories && typeof parsed.categories === 'object' && Object.keys(parsed.categories).length > 0)
+            ? parsed.categories
+            : cloneDefaultCategories(),
         };
       } catch (e) {
         return defaultState();
@@ -779,7 +918,7 @@
         if (ui.status !== 'all' && item.status !== ui.status) return false;
         if (ui.category !== 'all' && item.category !== ui.category) return false;
         if (q) {
-          const hay = [item.title, item.note, item.commentA, item.commentB, item.duration, CATEGORIES[item.category]?.label].join(' ').toLowerCase();
+          const hay = [item.title, item.note, item.commentA, item.commentB, item.duration, getCategoryMeta(item.category).label].join(' ').toLowerCase();
           if (!hay.includes(q)) return false;
         }
         const avg = getAverage(item);
@@ -900,9 +1039,9 @@
 
       const catItems = [
         { key: 'all', label: 'Все категории', emoji: '🗂️', count: state.items.length },
-        ...Object.entries(CATEGORIES).map(([key, meta]) => ({
+        ...Object.entries(getCategories()).map(([key, meta]) => ({
           key,
-          label: meta.plural,
+          label: meta.plural || meta.label,
           emoji: meta.emoji,
           count: state.items.filter(i => i.category === key).length,
         }))
@@ -972,14 +1111,15 @@
                 </thead>
                 <tbody class="divide-y divide-stone-100 dark:divide-zinc-800">
                   ${list.map(item => {
-                    const cat = CATEGORIES[item.category] || CATEGORIES.movie;
+                    const cat = getCategoryMeta(item.category);
                     const st = STATUSES[item.status] || STATUSES.planned;
                     const avg = getAverage(item);
                     const diff = getDiff(item);
                     return `
                       <tr class="hover:bg-stone-50/80 dark:hover:bg-zinc-800/40 transition">
                         <td class="py-3 px-4 font-semibold text-stone-900 dark:text-zinc-100">
-                          <div class="flex items-center gap-2">
+                          <div class="flex items-center gap-2.5">
+                            ${item.poster ? `<img src="${escapeHtml(item.poster)}" alt="" loading="lazy" onerror="this.style.display='none'" class="w-8 h-11 rounded-md object-cover shrink-0 border border-stone-200 dark:border-zinc-700 cursor-pointer" data-action="edit" data-id="${item.id}" />` : ''}
                             <span class="cursor-pointer hover:text-violet-600 dark:hover:text-violet-400" data-action="edit" data-id="${item.id}">${escapeHtml(item.title)}</span>
                             ${item.note ? `<span class="text-[10px] font-normal px-2 py-0.5 rounded-full bg-stone-100 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400">${escapeHtml(item.note)}</span>` : ''}
                           </div>
@@ -1020,7 +1160,7 @@
       container.innerHTML = `
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
           ${list.map(item => {
-            const cat = CATEGORIES[item.category] || CATEGORIES.movie;
+            const cat = getCategoryMeta(item.category);
             const st = STATUSES[item.status] || STATUSES.planned;
             const avg = getAverage(item);
             const diff = getDiff(item);
@@ -1046,11 +1186,14 @@
                     </button>
                   </div>
 
-                  <div>
-                    <h3 data-action="edit" data-id="${item.id}" class="text-[15px] font-bold leading-snug cursor-pointer hover:text-violet-600 dark:hover:text-violet-400 transition">${escapeHtml(item.title)}</h3>
-                    <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1 text-[11px] text-stone-500 dark:text-zinc-400">
-                      ${item.duration ? `<span class="inline-flex items-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i>${escapeHtml(item.duration)}</span>` : ''}
-                      ${item.note ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300 font-medium">${escapeHtml(item.note)}</span>` : ''}
+                  <div class="flex items-start gap-3">
+                    ${item.poster ? `<img src="${escapeHtml(item.poster)}" alt="" loading="lazy" onerror="this.style.display='none'" data-action="edit" data-id="${item.id}" class="w-16 h-24 sm:w-[72px] sm:h-[104px] rounded-xl object-cover shrink-0 border border-stone-200 dark:border-zinc-700 shadow-sm cursor-pointer" />` : ''}
+                    <div class="min-w-0 flex-1">
+                      <h3 data-action="edit" data-id="${item.id}" class="text-[15px] font-bold leading-snug cursor-pointer hover:text-violet-600 dark:hover:text-violet-400 transition">${escapeHtml(item.title)}</h3>
+                      <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1.5 text-[11px] text-stone-500 dark:text-zinc-400">
+                        ${item.duration ? `<span class="inline-flex items-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i>${escapeHtml(item.duration)}</span>` : ''}
+                        ${item.note ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300 font-medium">${escapeHtml(item.note)}</span>` : ''}
+                      </div>
                     </div>
                   </div>
 
@@ -1120,7 +1263,7 @@
       const textColor = isDark ? '#A1A1AA' : '#57534E';
 
       // Category Chart
-      const catKeys = Object.keys(CATEGORIES);
+      const catKeys = Object.keys(getCategories());
       const watchedData = catKeys.map(k => state.items.filter(i => i.category === k && i.status === 'watched').length);
       const plannedData = catKeys.map(k => state.items.filter(i => i.category === k && i.status !== 'watched').length);
 
@@ -1129,7 +1272,7 @@
       chartCategory = new Chart(ctxCat, {
         type: 'bar',
         data: {
-          labels: catKeys.map(k => CATEGORIES[k].plural),
+          labels: catKeys.map(k => getCategoryMeta(k).plural || getCategoryMeta(k).label),
           datasets: [
             { label: 'Просмотрено / Пройдено', data: watchedData, backgroundColor: '#10B981', borderRadius: 6 },
             { label: 'В планах / Процессе', data: plannedData, backgroundColor: '#F59E0B', borderRadius: 6 },
@@ -1218,6 +1361,7 @@
       renderProfileSwitches();
       renderKPIs();
       renderFilters();
+      renderCategorySelects();
 
       const isStats = ui.page === 'stats';
       document.getElementById('libraryView').classList.toggle('hidden', isStats);
@@ -1260,13 +1404,20 @@
       document.getElementById('itemModalTitle').textContent = isEdit ? 'Редактировать запись' : 'Новая запись';
       document.getElementById('editItemId').value = isEdit ? item.id : '';
       document.getElementById('fTitle').value = isEdit ? item.title : '';
-      document.getElementById('fCategory').value = isEdit ? item.category : (ui.category !== 'all' ? ui.category : 'movie');
+      const fallbackCat = Object.keys(getCategories())[0] || 'movie';
+      const initialCat = isEdit ? item.category : (ui.category !== 'all' ? ui.category : fallbackCat);
+      renderCategorySelects(initialCat);
+      document.getElementById('quickNewCatRow').classList.add('hidden');
+      document.getElementById('quickCatName').value = '';
+      document.getElementById('quickCatEmoji').value = '';
       document.getElementById('fStatus').value = isEdit ? item.status : (ui.status !== 'all' ? ui.status : 'planned');
       document.getElementById('fDuration').value = isEdit ? (item.duration || '') : '';
       document.getElementById('fEpCurrent').value = isEdit && item.epCurrent != null ? item.epCurrent : '';
       document.getElementById('fEpTotal').value = isEdit && item.epTotal != null ? item.epTotal : '';
       document.getElementById('fCommentA').value = isEdit ? (item.commentA || '') : '';
       document.getElementById('fCommentB').value = isEdit ? (item.commentB || '') : '';
+      document.getElementById('fPoster').value = isEdit ? (item.poster || '') : '';
+      updatePosterPreview(isEdit ? (item.poster || '') : '');
       document.getElementById('fNote').value = isEdit ? (item.note || '') : '';
 
       ui.tempRatingA = isEdit ? item.ratingA : null;
@@ -1353,6 +1504,13 @@
           A: { name: payload.profiles.A?.name || state.profiles.A.name, emoji: payload.profiles.A?.emoji || state.profiles.A.emoji },
           B: { name: payload.profiles.B?.name || state.profiles.B.name, emoji: payload.profiles.B?.emoji || state.profiles.B.emoji },
         };
+      }
+      if (payload.categories && typeof payload.categories === 'object') {
+        state.categories = {
+          ...getCategories(),
+          ...payload.categories,
+        };
+        state.categoriesUpdatedAt = Math.max(state.categoriesUpdatedAt || 0, payload.categoriesUpdatedAt || 0);
       }
 
       saveState();
@@ -1489,6 +1647,82 @@
       renderRatingPickers();
     });
 
+    function updatePosterPreview(src) {
+      const wrap = document.getElementById('fPosterPreviewWrap');
+      const img = document.getElementById('fPosterPreview');
+      if (!wrap || !img) return;
+      const clean = String(src || '').trim();
+      if (clean) {
+        img.src = clean;
+        wrap.classList.remove('hidden');
+      } else {
+        img.removeAttribute('src');
+        wrap.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('fPoster').addEventListener('input', (e) => {
+      updatePosterPreview(e.target.value);
+    });
+
+    document.getElementById('btnClearPoster').addEventListener('click', () => {
+      document.getElementById('fPoster').value = '';
+      document.getElementById('fPosterFile').value = '';
+      updatePosterPreview('');
+    });
+
+    document.getElementById('fPosterFile').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 360;
+          const scale = img.width > maxW ? (maxW / img.width) : 1;
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+          document.getElementById('fPoster').value = dataUrl;
+          updatePosterPreview(dataUrl);
+          showToast('Постер загружен и сжат');
+        };
+        img.onerror = () => showToast('Не удалось прочитать картинку', 'error');
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+      e.target.value = '';
+    });
+
+    document.getElementById('btnToggleNewCat').addEventListener('click', () => {
+      const row = document.getElementById('quickNewCatRow');
+      row.classList.toggle('hidden');
+      if (!row.classList.contains('hidden')) {
+        document.getElementById('quickCatName').focus();
+      }
+    });
+
+    document.getElementById('btnQuickAddCat').addEventListener('click', () => {
+      const name = document.getElementById('quickCatName').value.trim();
+      const emoji = document.getElementById('quickCatEmoji').value.trim();
+      if (!name) {
+        showToast('Введи название категории', 'error');
+        return;
+      }
+      const key = createCustomCategory(name, emoji);
+      if (key) {
+        renderCategorySelects(key);
+        renderFilters();
+        document.getElementById('quickCatName').value = '';
+        document.getElementById('quickCatEmoji').value = '';
+        document.getElementById('quickNewCatRow').classList.add('hidden');
+        showToast(`Категория «${name}» добавлена!`);
+      }
+    });
+
     // Save item form
     document.getElementById('itemForm').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -1510,6 +1744,7 @@
         ratingB: ui.tempRatingB,
         commentA: document.getElementById('fCommentA').value.trim(),
         commentB: document.getElementById('fCommentB').value.trim(),
+        poster: document.getElementById('fPoster').value.trim(),
         note: document.getElementById('fNote').value.trim(),
         updatedAt: Date.now(),
       };
@@ -1584,9 +1819,10 @@
       const maxTicks = 12;
       spinTimer = setInterval(() => {
         const pick = pool[Math.floor(Math.random() * pool.length)];
-        const cat = CATEGORIES[pick.category] || CATEGORIES.movie;
+        const cat = getCategoryMeta(pick.category);
         box.innerHTML = `
-          <div class="slot-tick space-y-1.5">
+          <div class="slot-tick space-y-2 flex flex-col items-center">
+            ${pick.poster ? `<img src="${escapeHtml(pick.poster)}" alt="" onerror="this.style.display='none'" class="w-20 h-28 rounded-xl object-cover shadow-md border border-stone-200 dark:border-zinc-700" />` : ''}
             <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${cat.badge}">${cat.emoji} ${cat.label}</span>
             <div class="text-lg font-extrabold tracking-tight">${escapeHtml(pick.title)}</div>
             ${pick.duration ? `<div class="text-xs text-stone-500 dark:text-zinc-400">⏱ ${escapeHtml(pick.duration)}</div>` : ''}
@@ -1624,6 +1860,7 @@
       document.getElementById('sbUrl').value = cloudConfig.url || '';
       document.getElementById('sbKey').value = cloudConfig.key || '';
       document.getElementById('sbRoom').value = cloudConfig.room || '';
+      renderCategoryManager();
       updateCloudUI();
       document.getElementById('syncModal').classList.remove('hidden');
       if (window.lucide) window.lucide.createIcons();
@@ -1642,9 +1879,84 @@
       showToast('Имена сохранены');
     });
 
+    document.getElementById('btnAddCategory').addEventListener('click', () => {
+      const name = document.getElementById('newCatName').value.trim();
+      const emoji = document.getElementById('newCatEmoji').value.trim();
+      if (!name) {
+        showToast('Введи название категории', 'error');
+        return;
+      }
+      const key = createCustomCategory(name, emoji);
+      if (key) {
+        document.getElementById('newCatName').value = '';
+        document.getElementById('newCatEmoji').value = '';
+        renderCategoryManager();
+        renderAll();
+        showToast(`Категория «${name}» добавлена!`);
+      }
+    });
+
+    document.getElementById('categoryManagerList').addEventListener('click', (e) => {
+      const saveBtn = e.target.closest('[data-cat-save]');
+      if (saveBtn) {
+        const key = saveBtn.dataset.catSave;
+        const nameInput = document.querySelector(`[data-cat-name="${key}"]`);
+        const emojiInput = document.querySelector(`[data-cat-emoji="${key}"]`);
+        const newName = (nameInput?.value || '').trim();
+        const newEmoji = (emojiInput?.value || '').trim() || '🏷️';
+        if (!newName) {
+          showToast('Название не может быть пустым', 'error');
+          return;
+        }
+        if (!state.categories || typeof state.categories !== 'object') {
+          state.categories = cloneDefaultCategories();
+        }
+        if (state.categories[key]) {
+          state.categories[key] = {
+            ...state.categories[key],
+            label: newName,
+            plural: newName,
+            emoji: newEmoji,
+          };
+          state.categoriesUpdatedAt = Date.now();
+          saveState();
+          renderCategoryManager();
+          renderAll();
+          showToast(`Категория обновлена: ${newEmoji} ${newName}`);
+        }
+        return;
+      }
+
+      const delBtn = e.target.closest('[data-cat-del]');
+      if (delBtn) {
+        const key = delBtn.dataset.catDel;
+        const label = getCategoryMeta(key).label;
+        openConfirm('Удалить категорию?', `Удалить «${label}»? Записи с этой категорией будут перенесены в первую доступную.`, () => {
+          if (state.categories && state.categories[key]) {
+            delete state.categories[key];
+            const fallback = Object.keys(state.categories)[0] || 'movie';
+            state.items.forEach(it => {
+              if (it.category === key) {
+                it.category = fallback;
+                it.updatedAt = Date.now();
+              }
+            });
+            if (ui.category === key) ui.category = 'all';
+            state.categoriesUpdatedAt = Date.now();
+            saveState();
+            renderCategoryManager();
+            renderAll();
+            showToast(`Категория «${label}» удалена`);
+          }
+        });
+      }
+    });
+
     const getExportObject = () => ({
       exportedAt: new Date().toISOString(),
       profiles: state.profiles,
+      categories: getCategories(),
+      categoriesUpdatedAt: state.categoriesUpdatedAt || 0,
       items: state.items,
     });
 
@@ -1664,7 +1976,7 @@
       const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
       const rows = state.items.map(i => [
         i.title,
-        CATEGORIES[i.category]?.label || i.category,
+        getCategoryMeta(i.category).label,
         STATUSES[i.status]?.label || i.status,
         i.duration || '',
         i.ratingA ?? '',
@@ -1755,6 +2067,9 @@
   data jsonb not null default '{}'::jsonb,
   updated_at timestamptz not null default now()
 );
+
+grant usage on schema public to anon, authenticated;
+grant select, insert, update on public.kinopolka_rooms to anon, authenticated;
 
 alter table public.kinopolka_rooms enable row level security;
 
@@ -1930,6 +2245,30 @@ create policy "kinopolka_public_update" on public.kinopolka_rooms
         changed = true;
       }
 
+      if (remote.categories && typeof remote.categories === 'object') {
+        const localCats = getCategories();
+        const remoteTs = remote.categoriesUpdatedAt || 0;
+        const localTs = state.categoriesUpdatedAt || 0;
+        if (remoteTs > localTs) {
+          state.categories = { ...localCats, ...remote.categories };
+          state.categoriesUpdatedAt = remoteTs;
+          changed = true;
+        } else {
+          let addedRemoteCat = false;
+          const merged = { ...localCats };
+          for (const [k, v] of Object.entries(remote.categories)) {
+            if (!merged[k]) {
+              merged[k] = v;
+              addedRemoteCat = true;
+            }
+          }
+          if (addedRemoteCat) {
+            state.categories = merged;
+            changed = true;
+          }
+        }
+      }
+
       return changed;
     }
 
@@ -2032,6 +2371,8 @@ create policy "kinopolka_public_update" on public.kinopolka_rooms
             data: {
               profiles: state.profiles,
               profilesUpdatedAt: state.profilesUpdatedAt || 0,
+              categories: getCategories(),
+              categoriesUpdatedAt: state.categoriesUpdatedAt || 0,
               items: state.items,
               deletedIds: state.deletedIds || {},
             },
@@ -2076,6 +2417,8 @@ create policy "kinopolka_public_update" on public.kinopolka_rooms
             data: {
               profiles: state.profiles,
               profilesUpdatedAt: state.profilesUpdatedAt || 0,
+              categories: getCategories(),
+              categoriesUpdatedAt: state.categoriesUpdatedAt || 0,
               items: state.items,
               deletedIds: state.deletedIds || {},
             },
