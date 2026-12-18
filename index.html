@@ -10,7 +10,7 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -1782,11 +1782,14 @@ create policy "kinopolka_public_update" on public.kinopolka_rooms
         const raw = localStorage.getItem(CLOUD_KEY);
         if (!raw) return { url: '', key: '', room: '', enabled: false };
         const parsed = JSON.parse(raw);
+        const normUrl = normalizeSupabaseUrl(parsed.url || '');
+        const normKey = cleanApiKey(parsed.key || '');
+        const normRoom = String(parsed.room || '').trim();
         return {
-          url: normalizeSupabaseUrl(parsed.url || ''),
-          key: String(parsed.key || '').trim(),
-          room: String(parsed.room || '').trim(),
-          enabled: Boolean(parsed.enabled && parsed.url && parsed.key && parsed.room),
+          url: normUrl,
+          key: normKey,
+          room: normRoom,
+          enabled: Boolean(parsed.enabled && normUrl && normKey && normRoom),
         };
       } catch (e) {
         return { url: '', key: '', room: '', enabled: false };
@@ -1806,8 +1809,8 @@ create policy "kinopolka_public_update" on public.kinopolka_rooms
         const decoded = JSON.parse(decodeURIComponent(escape(atob(raw))));
         if (decoded && decoded.url && decoded.key && decoded.room) {
           cloudConfig = {
-            url: String(decoded.url).trim().replace(/\/+$/, ''),
-            key: String(decoded.key).trim(),
+            url: normalizeSupabaseUrl(decoded.url),
+            key: cleanApiKey(decoded.key),
             room: String(decoded.room).trim(),
             enabled: true,
           };
@@ -1946,15 +1949,20 @@ create policy "kinopolka_public_update" on public.kinopolka_rooms
       return u.replace(/\/+$/, '');
     }
 
+    function cleanApiKey(raw) {
+      return String(raw || '').trim().replace(/^["']+|["']+$/g, '').replace(/\s+/g, '');
+    }
+
     function sbHeaders(extra = {}) {
+      const key = cleanApiKey(cloudConfig.key);
       const h = {
-        'apikey': cloudConfig.key,
+        'apikey': key,
         'Content-Type': 'application/json',
         ...extra,
       };
-      // Legacy JWT anon keys use Authorization: Bearer; newer sb_publishable_ keys use apikey header
-      if (cloudConfig.key && !cloudConfig.key.startsWith('sb_publishable_')) {
-        h['Authorization'] = 'Bearer ' + cloudConfig.key;
+      // Legacy JWT anon keys (eyJ...) require Authorization: Bearer; new sb_publishable_ keys must ONLY use apikey
+      if (key && key.startsWith('eyJ')) {
+        h['Authorization'] = 'Bearer ' + key;
       }
       return h;
     }
@@ -1998,7 +2006,8 @@ create policy "kinopolka_public_update" on public.kinopolka_rooms
       updateCloudUI();
 
       try {
-        const client = getSupabaseClient();
+        // Use direct REST so both legacy JWT (eyJ...) and new sb_publishable_ keys work reliably
+        const client = null;
         let remote = null;
 
         if (client) {
@@ -2046,6 +2055,12 @@ create policy "kinopolka_public_update" on public.kinopolka_rooms
           const res = await fetch(query, { headers: sbHeaders() });
           if (!res.ok) {
             const errText = await res.text().catch(() => '');
+            if (res.status === 401) {
+              throw new Error(`HTTP 401 (неверный API-ключ): проверь, что URL и ключ из одного проекта и скопирован именно Publishable (sb_publishable_...) или Legacy anon (eyJ...). Детали: ${errText}`);
+            }
+            if (res.status === 404 || errText.includes('kinopolka_rooms')) {
+              throw new Error(`Таблица не найдена (HTTP ${res.status}): выполни SQL из инструкции в SQL Editor Supabase. Детали: ${errText}`);
+            }
             throw new Error(`HTTP ${res.status}: ${errText || 'проверьте URL, ключ и SQL'}`);
           }
           const rows = await res.json();
@@ -2136,7 +2151,8 @@ create policy "kinopolka_public_update" on public.kinopolka_rooms
       if (url && url !== rawUrl) {
         document.getElementById('sbUrl').value = url;
       }
-      const key = document.getElementById('sbKey').value.trim();
+      const key = cleanApiKey(document.getElementById('sbKey').value);
+      document.getElementById('sbKey').value = key;
       const room = document.getElementById('sbRoom').value.trim();
       if (!url || !key || !room) {
         showToast('Заполните URL, ключ и код комнаты', 'error');
