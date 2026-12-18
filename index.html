@@ -1,0 +1,2185 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Наш Трекер — Фильмы, Аниме, Сериалы и Игры</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            cream: '#F7F5F0',
+            ink: '#1C1B18',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #F7F5F0;
+      color: #1C1B18;
+      -webkit-font-smoothing: antialiased;
+    }
+    .dark body {
+      background-color: #121216;
+      color: #F3F2EF;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .card-hover {
+      transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    }
+    .card-hover:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 24px -10px rgba(28, 27, 24, 0.12);
+    }
+    .dark .card-hover:hover {
+      box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.45);
+    }
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.96) translateY(6px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-pop {
+      animation: popIn 0.18s ease-out forwards;
+    }
+    @keyframes spinSlot {
+      0% { transform: translateY(-10px); opacity: 0.4; }
+      100% { transform: translateY(0); opacity: 1; }
+    }
+    .slot-tick {
+      animation: spinSlot 0.09s ease-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen transition-colors duration-200">
+  <!-- Header -->
+  <header class="sticky top-0 z-30 border-b border-stone-200/80 dark:border-zinc-800 bg-[#F7F5F0]/90 dark:bg-[#121216]/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-rose-500 via-violet-500 to-indigo-500 flex items-center justify-center text-white shadow-sm shrink-0">
+          <i data-lucide="clapperboard" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-extrabold tracking-tight truncate">КиноПолка на двоих</h1>
+          <p class="text-[11px] sm:text-xs text-stone-500 dark:text-zinc-400 truncate">Фильмы · Аниме · Сериалы · Мультфильмы · Игры</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- Profile Switcher -->
+        <div class="hidden md:flex items-center bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 rounded-xl p-1 text-xs font-medium shadow-sm">
+          <button id="switchA" class="px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 transition" title="Оценивать и редактировать от своего имени"></button>
+          <button id="switchB" class="px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 transition" title="Оценивать и редактировать от имени партнёра"></button>
+        </div>
+
+        <button id="btnRandom" class="p-2 sm:px-3 sm:py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-stone-700 dark:text-zinc-200 hover:bg-stone-50 dark:hover:bg-zinc-800 text-xs font-semibold flex items-center gap-1.5 transition shadow-sm" title="Случайный выбор на вечер">
+          <i data-lucide="dices" class="w-4 h-4 text-violet-500"></i>
+          <span class="hidden sm:inline">Что выбрать?</span>
+        </button>
+
+        <button id="btnStatsToggle" class="p-2 sm:px-3 sm:py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-stone-700 dark:text-zinc-200 hover:bg-stone-50 dark:hover:bg-zinc-800 text-xs font-semibold flex items-center gap-1.5 transition shadow-sm" title="Статистика и графики">
+          <i data-lucide="bar-chart-3" class="w-4 h-4 text-blue-500"></i>
+          <span class="hidden sm:inline">Статистика</span>
+        </button>
+
+        <button id="btnSync" class="p-2 sm:px-3 sm:py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-stone-700 dark:text-zinc-200 hover:bg-stone-50 dark:hover:bg-zinc-800 text-xs font-semibold flex items-center gap-1.5 transition shadow-sm" title="Облачная синхронизация и профили">
+          <span id="cloudDot" class="w-2 h-2 rounded-full bg-stone-300 dark:bg-zinc-600 shrink-0"></span>
+          <i data-lucide="cloud" class="w-4 h-4 text-emerald-500"></i>
+          <span id="cloudBtnLabel" class="hidden lg:inline">Облако</span>
+        </button>
+
+        <button id="btnTheme" class="p-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-stone-600 dark:text-zinc-300 hover:bg-stone-50 dark:hover:bg-zinc-800 transition shadow-sm" title="Сменить тему">
+          <i data-lucide="moon" class="w-4 h-4 dark:hidden"></i>
+          <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+        </button>
+
+        <button id="btnAdd" class="px-3 sm:px-4 py-2 rounded-xl bg-stone-900 dark:bg-rose-600 text-white hover:bg-stone-800 dark:hover:bg-rose-500 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition shadow-sm">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Добавить</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5">
+    <!-- Mobile Profile Switcher -->
+    <div class="flex md:hidden items-center justify-between bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-2xl p-2 shadow-sm">
+      <span class="text-xs text-stone-500 dark:text-zinc-400 pl-2 font-medium">Кто оценивает:</span>
+      <div class="flex items-center gap-1">
+        <button id="switchAMobile" class="px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition"></button>
+        <button id="switchBMobile" class="px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition"></button>
+      </div>
+    </div>
+
+    <!-- KPI Row -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" id="kpiRow"></section>
+
+    <!-- View: Library -->
+    <section id="libraryView" class="space-y-4">
+      <!-- Filter Bar -->
+      <div class="bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 rounded-2xl p-3.5 sm:p-4 shadow-sm space-y-3">
+        <div class="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+          <!-- Status Tabs -->
+          <div class="flex items-center gap-1 bg-stone-100 dark:bg-zinc-800/80 p-1 rounded-xl overflow-x-auto no-scrollbar" id="statusTabs"></div>
+
+          <!-- Search + View Switch -->
+          <div class="flex items-center gap-2">
+            <div class="relative flex-1 md:w-64">
+              <i data-lucide="search" class="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+              <input id="searchInput" type="text" placeholder="Поиск по названию, заметке..." class="w-full pl-9 pr-8 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/40 focus:border-violet-500 transition" />
+              <button id="btnClearSearch" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 dark:hover:text-zinc-200" title="Очистить">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <div class="flex items-center bg-stone-100 dark:bg-zinc-800/80 p-1 rounded-xl shrink-0">
+              <button id="viewCards" class="p-1.5 rounded-lg transition" title="Сетка карточек">
+                <i data-lucide="layout-grid" class="w-4 h-4"></i>
+              </button>
+              <button id="viewTable" class="p-1.5 rounded-lg transition" title="Компактная таблица">
+                <i data-lucide="table-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Category Chips & Dropdowns -->
+        <div class="flex flex-col lg:flex-row gap-3 items-start lg:items-center justify-between pt-2 border-t border-stone-100 dark:border-zinc-800">
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full pb-0.5" id="categoryChips"></div>
+
+          <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+            <select id="ratingFilter" class="px-3 py-1.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-violet-500/40">
+              <option value="all">Оценка: любая</option>
+              <option value="rated">Оценённые</option>
+              <option value="both_rated">Оценили оба</option>
+              <option value="unrated">Без оценки</option>
+              <option value="high">Высокие (8+)</option>
+              <option value="disagree">Споры (разница ≥ 2)</option>
+            </select>
+
+            <select id="sortSelect" class="px-3 py-1.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-violet-500/40">
+              <option value="recent">Сначала новые</option>
+              <option value="avg_desc">Средняя оценка ↓</option>
+              <option value="avg_asc">Средняя оценка ↑</option>
+              <option value="a_desc">Оценка партнёра 1 ↓</option>
+              <option value="b_desc">Оценка партнёра 2 ↓</option>
+              <option value="title_asc">По названию (А–Я)</option>
+              <option value="duration_asc">По длительности ↑</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Result Meta -->
+      <div class="flex items-center justify-between px-1 text-xs text-stone-500 dark:text-zinc-400">
+        <span id="resultsCount"></span>
+        <button id="btnResetFilters" class="hidden text-violet-600 dark:text-violet-400 hover:underline font-medium">Сбросить фильтры</button>
+      </div>
+
+      <!-- Content Grid / Table -->
+      <div id="itemsContainer"></div>
+    </section>
+
+    <!-- View: Statistics -->
+    <section id="statsView" class="hidden space-y-5">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-xl font-bold tracking-tight">Ваша статистика</h2>
+          <p class="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">Сравнение оценок, жанры и совпадение вкусов</p>
+        </div>
+        <button id="btnBackToLibrary" class="px-3.5 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-xs font-semibold flex items-center gap-1.5 hover:bg-stone-50 dark:hover:bg-zinc-800 transition">
+          <i data-lucide="arrow-left" class="w-4 h-4"></i>
+          К списку
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-2xl p-5 shadow-sm">
+          <h3 class="text-sm font-bold mb-1">По категориям</h3>
+          <p class="text-xs text-stone-500 dark:text-zinc-400 mb-4">Сколько просмотрено/пройдено и сколько ещё в планах</p>
+          <div class="relative h-72">
+            <canvas id="categoryChart"></canvas>
+          </div>
+        </div>
+        <div class="bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-2xl p-5 shadow-sm">
+          <h3 class="text-sm font-bold mb-1">Распределение оценок</h3>
+          <p class="text-xs text-stone-500 dark:text-zinc-400 mb-4">Кто строже оценивает и как распределяются баллы (1–10)</p>
+          <div class="relative h-72">
+            <canvas id="ratingsChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-2xl p-5 shadow-sm">
+          <h3 class="text-sm font-bold mb-3 flex items-center gap-2">
+            <i data-lucide="trophy" class="w-4 h-4 text-amber-500"></i>
+            Топ-5 по средней оценке пары
+          </h3>
+          <div id="topRatedList" class="space-y-2.5"></div>
+        </div>
+        <div class="bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-2xl p-5 shadow-sm">
+          <h3 class="text-sm font-bold mb-3 flex items-center gap-2">
+            <i data-lucide="scale" class="w-4 h-4 text-rose-500"></i>
+            Самые большие споры
+          </h3>
+          <div id="disagreementsList" class="space-y-2.5"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: Add / Edit Item -->
+  <div id="itemModal" class="hidden fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 rounded-3xl w-full max-w-lg max-h-[92vh] overflow-y-auto shadow-2xl animate-pop">
+      <div class="sticky top-0 bg-white/95 dark:bg-zinc-900/95 backdrop-blur px-6 py-4 border-b border-stone-100 dark:border-zinc-800 flex items-center justify-between z-10">
+        <h3 id="itemModalTitle" class="text-base font-bold">Добавить запись</h3>
+        <button id="closeItemModal" class="p-1.5 rounded-xl text-stone-400 hover:text-stone-700 dark:hover:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="itemForm" class="p-6 space-y-4">
+        <input type="hidden" id="editItemId" />
+
+        <div>
+          <label class="block text-xs font-semibold text-stone-600 dark:text-zinc-300 mb-1.5">Название *</label>
+          <input id="fTitle" type="text" required placeholder="Например: Унесённые призраками" class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/40 focus:border-violet-500" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-stone-600 dark:text-zinc-300 mb-1.5">Категория</label>
+            <select id="fCategory" class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/40">
+              <option value="movie">🎬 Фильм</option>
+              <option value="series">📺 Сериал</option>
+              <option value="anime">🌸 Аниме</option>
+              <option value="cartoon">✨ Мультфильм</option>
+              <option value="game">🎮 Игра</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-stone-600 dark:text-zinc-300 mb-1.5">Статус</label>
+            <select id="fStatus" class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/40">
+              <option value="planned">📌 В планах</option>
+              <option value="watching">▶️ В процессе</option>
+              <option value="watched">✅ Просмотрено / Пройдено</option>
+              <option value="dropped">⏸️ Отложено / Брошено</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-stone-600 dark:text-zinc-300 mb-1.5">Длительность / Сезон</label>
+            <input id="fDuration" type="text" placeholder="1 ч 45 мин / 1 сезон" class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/40" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-stone-600 dark:text-zinc-300 mb-1.5">Прогресс (необязательно)</label>
+            <div class="flex items-center gap-2">
+              <input id="fEpCurrent" type="number" min="0" placeholder="0" class="w-full px-3 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/40" />
+              <span class="text-xs text-stone-400">из</span>
+              <input id="fEpTotal" type="number" min="0" placeholder="12" class="w-full px-3 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/40" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Dual Ratings -->
+        <div class="p-4 rounded-2xl bg-stone-50 dark:bg-zinc-800/60 border border-stone-200/80 dark:border-zinc-700/80 space-y-4">
+          <div class="text-xs font-bold uppercase tracking-wider text-stone-400">Оценки пары (1–10)</div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label id="labelRatingA" class="text-xs font-semibold"></label>
+              <span id="valRatingA" class="text-xs font-bold text-rose-600 dark:text-rose-400">без оценки</span>
+            </div>
+            <div class="flex items-center gap-1" id="pickerRatingA"></div>
+            <input id="fCommentA" type="text" placeholder="Короткий отзыв..." class="mt-2 w-full px-3 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500/30" />
+          </div>
+
+          <div class="border-t border-stone-200/70 dark:border-zinc-700/70 pt-3">
+            <div class="flex items-center justify-between mb-1.5">
+              <label id="labelRatingB" class="text-xs font-semibold"></label>
+              <span id="valRatingB" class="text-xs font-bold text-indigo-600 dark:text-indigo-400">без оценки</span>
+            </div>
+            <div class="flex items-center gap-1" id="pickerRatingB"></div>
+            <input id="fCommentB" type="text" placeholder="Короткий отзыв..." class="mt-2 w-full px-3 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-stone-600 dark:text-zinc-300 mb-1.5">Общая заметка / тег</label>
+          <input id="fNote" type="text" placeholder="Например: с батьком, на Хэллоуин, посоветовал друг" class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/40" />
+        </div>
+
+        <div class="flex items-center justify-between pt-2">
+          <button type="button" id="btnDeleteItem" class="hidden px-3.5 py-2 rounded-xl text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-semibold transition flex items-center gap-1.5">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+            Удалить
+          </button>
+          <div class="flex items-center gap-2 ml-auto">
+            <button type="button" id="btnCancelItem" class="px-4 py-2.5 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-semibold hover:bg-stone-50 dark:hover:bg-zinc-800 transition">Отмена</button>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-stone-900 dark:bg-rose-600 text-white text-xs font-semibold hover:bg-stone-800 dark:hover:bg-rose-500 transition shadow-sm">Сохранить</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Random Picker -->
+  <div id="randomModal" class="hidden fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 rounded-3xl w-full max-w-md shadow-2xl animate-pop p-6 space-y-5">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-violet-100 dark:bg-violet-900/40 text-violet-600 dark:text-violet-300 flex items-center justify-center">
+            <i data-lucide="dices" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-bold">Что посмотреть сегодня?</h3>
+            <p class="text-xs text-stone-500 dark:text-zinc-400">Случайный выбор из вашего списка</p>
+          </div>
+        </div>
+        <button id="closeRandomModal" class="p-1.5 rounded-xl text-stone-400 hover:bg-stone-100 dark:hover:bg-zinc-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <select id="rndStatus" class="px-3 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-medium">
+          <option value="planned">Только из «В планах»</option>
+          <option value="all_unwatched">Не просмотренные</option>
+          <option value="any">Любое из всего списка</option>
+        </select>
+        <select id="rndCategory" class="px-3 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-medium">
+          <option value="all">Любая категория</option>
+          <option value="movie">Фильмы</option>
+          <option value="series">Сериалы</option>
+          <option value="anime">Аниме</option>
+          <option value="cartoon">Мультфильмы</option>
+          <option value="game">Игры</option>
+        </select>
+      </div>
+
+      <div id="rndResultBox" class="rounded-2xl border-2 border-dashed border-stone-200 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-800/50 p-6 text-center min-h-[132px] flex flex-col items-center justify-center">
+        <p class="text-sm text-stone-400 dark:text-zinc-500">Нажмите «Выбрать», и судьба решит за вас ✨</p>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="btnSpinRandom" class="flex-1 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold transition flex items-center justify-center gap-2 shadow-sm">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          Выбрать случайно
+        </button>
+        <button id="btnStartPicked" class="hidden px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition">
+          Смотрим!
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Sync & Profiles -->
+  <div id="syncModal" class="hidden fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 rounded-3xl w-full max-w-lg max-h-[92vh] overflow-y-auto shadow-2xl animate-pop">
+      <div class="sticky top-0 bg-white/95 dark:bg-zinc-900/95 backdrop-blur px-6 py-4 border-b border-stone-100 dark:border-zinc-800 flex items-center justify-between z-10">
+        <h3 class="text-base font-bold">Совместный доступ и профили</h3>
+        <button id="closeSyncModal" class="p-1.5 rounded-xl text-stone-400 hover:bg-stone-100 dark:hover:bg-zinc-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-6">
+        <!-- Cloud Sync (Supabase) -->
+        <div class="p-4 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50/60 dark:from-emerald-950/30 dark:to-teal-950/20 border border-emerald-200/80 dark:border-emerald-900/60 space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h4 class="text-xs font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
+                <i data-lucide="cloud" class="w-4 h-4 text-emerald-600 dark:text-emerald-400"></i>
+                Онлайн-база на двоих (Supabase)
+              </h4>
+              <p class="text-[11px] text-emerald-800/80 dark:text-emerald-300/80 mt-0.5 leading-relaxed">
+                Подключите бесплатную базу — все оценки и новые фильмы будут сами появляться у вас обоих каждые 5 секунд.
+              </p>
+            </div>
+            <span id="cloudStatusBadge" class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/90 dark:bg-zinc-900 text-stone-500 dark:text-zinc-400 border border-stone-200 dark:border-zinc-700">Локально</span>
+          </div>
+
+          <!-- 3-step quick guide -->
+          <details class="rounded-xl bg-white/80 dark:bg-zinc-900/70 border border-emerald-200/60 dark:border-emerald-900/40 px-3 py-2 text-[11px] text-stone-600 dark:text-zinc-300">
+            <summary class="font-semibold cursor-pointer text-emerald-800 dark:text-emerald-300 select-none">Как подключить за 2 минуты (инструкция)</summary>
+            <ol class="list-decimal list-inside space-y-1.5 mt-2 leading-relaxed">
+              <li>Создайте бесплатный проект на <strong>supabase.com</strong> (кнопка <em>New project</em>).</li>
+              <li>Откройте <strong>SQL Editor</strong>, вставьте код по кнопке ниже и нажмите <strong>Run</strong>.</li>
+              <li><strong>Project URL</strong> возьмите в <strong>Project Settings → Data API</strong> (или нажмите <strong>Connect</strong> сверху) — нужен адрес вида <code>https://кодпроекта.supabase.co</code>. Можно вставить и ссылку из адресной строки дашборда — приложение само её преобразует!</li>
+              <li><strong>Ключ</strong> возьмите в <strong>Project Settings → API Keys</strong> (<em>anon public</em> или <em>publishable</em>).</li>
+            </ol>
+            <button type="button" id="btnCopySql" class="mt-2.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 transition">
+              <i data-lucide="code-2" class="w-3.5 h-3.5"></i>
+              Скопировать SQL для таблицы
+            </button>
+          </details>
+
+          <div class="grid grid-cols-1 gap-2">
+            <input id="sbUrl" type="url" placeholder="Project URL (https://код.supabase.co или ссылка на проект)" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-emerald-200 dark:border-emerald-900/60 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/40" />
+            <input id="sbKey" type="password" placeholder="Ключ (anon public eyJ... или sb_publishable_...)" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-emerald-200 dark:border-emerald-900/60 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/40" />
+            <input id="sbRoom" type="text" placeholder="Общий код комнаты (например, anya-dima)" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-emerald-200 dark:border-emerald-900/60 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/40" />
+          </div>
+
+          <p id="cloudStatusMsg" class="hidden text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-white/80 dark:bg-zinc-900/80 border border-stone-200 dark:border-zinc-700"></p>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btnCloudConnect" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="plug-zap" class="w-3.5 h-3.5"></i>
+              Подключить
+            </button>
+            <button type="button" id="btnCloudSyncNow" class="hidden px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-1.5 hover:bg-emerald-50 dark:hover:bg-zinc-800 transition">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              Синхронизировать
+            </button>
+            <button type="button" id="btnCopyInvite" class="hidden px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-stone-700 dark:text-zinc-200 text-xs font-semibold flex items-center gap-1.5 hover:bg-stone-50 dark:hover:bg-zinc-800 transition">
+              <i data-lucide="link" class="w-3.5 h-3.5"></i>
+              Ссылка для парня
+            </button>
+            <button type="button" id="btnCloudDisconnect" class="hidden px-3 py-2 rounded-xl text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-semibold transition ml-auto">
+              Отключить
+            </button>
+          </div>
+        </div>
+
+        <!-- Profile Names -->
+        <div class="space-y-3">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-stone-400">Ваши имена и аватарки</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="p-3 rounded-2xl bg-rose-50/70 dark:bg-rose-950/20 border border-rose-200/70 dark:border-rose-900/50 space-y-2">
+              <div class="flex items-center gap-2">
+                <input id="profEmojiA" type="text" maxlength="2" class="w-10 text-center py-1 rounded-lg bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-800 text-base" />
+                <input id="profNameA" type="text" maxlength="20" placeholder="Твоё имя" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-800 text-xs font-semibold" />
+              </div>
+            </div>
+            <div class="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/20 border border-indigo-200/70 dark:border-indigo-900/50 space-y-2">
+              <div class="flex items-center gap-2">
+                <input id="profEmojiB" type="text" maxlength="2" class="w-10 text-center py-1 rounded-lg bg-white dark:bg-zinc-900 border border-indigo-200 dark:border-indigo-800 text-base" />
+                <input id="profNameB" type="text" maxlength="20" placeholder="Имя парня" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-indigo-200 dark:border-indigo-800 text-xs font-semibold" />
+              </div>
+            </div>
+          </div>
+          <button id="btnSaveProfiles" class="px-4 py-2 rounded-xl bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold hover:opacity-90 transition">
+            Сохранить имена
+          </button>
+        </div>
+
+        <!-- Sync Info -->
+        <div class="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-900/50 space-y-2.5">
+          <h4 class="text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+            <i data-lucide="users" class="w-4 h-4"></i>
+            Как редактировать вдвоём
+          </h4>
+          <p class="text-xs text-emerald-900/80 dark:text-emerald-200/80 leading-relaxed">
+            Сейчас данные хранятся в памяти этого браузера. Чтобы обменяться изменениями с парнем, нажмите <strong>«Скопировать данные»</strong> или скачайте файл и отправьте ему — при вставке работает <strong>умное слияние (Merge)</strong>, которое не затрёт чужие оценки!
+          </p>
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button id="btnCopyJson" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              Скопировать код
+            </button>
+            <button id="btnExportJson" class="px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-1.5 hover:bg-emerald-50 dark:hover:bg-zinc-800 transition">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              Скачать JSON
+            </button>
+            <button id="btnExportCsv" class="px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-stone-700 dark:text-zinc-200 text-xs font-semibold flex items-center gap-1.5 hover:bg-stone-50 dark:hover:bg-zinc-800 transition">
+              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+              Экспорт CSV
+            </button>
+          </div>
+        </div>
+
+        <!-- Import / Merge -->
+        <div class="space-y-2.5">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-stone-400">Импорт и слияние изменений</h4>
+          <textarea id="importJsonArea" rows="3" placeholder="Вставьте сюда JSON-код от партнёра..." class="w-full p-3 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/40"></textarea>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btnMergeJson" class="px-3.5 py-2 rounded-xl bg-stone-900 dark:bg-emerald-600 text-white text-xs font-semibold hover:opacity-90 transition">
+              Объединить (умное слияние)
+            </button>
+            <label class="px-3.5 py-2 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-semibold cursor-pointer hover:bg-stone-50 dark:hover:bg-zinc-800 transition">
+              Загрузить файл JSON
+              <input id="importFileInput" type="file" accept=".json" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <div class="pt-4 border-t border-stone-100 dark:border-zinc-800 flex items-center justify-between">
+          <span class="text-[11px] text-stone-400">Вернуть исходные 45 записей из вашей таблицы</span>
+          <button id="btnResetDemo" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition">
+            Сбросить данные
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Modal (replaces confirm()) -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-[60] bg-stone-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 rounded-2xl w-full max-w-sm p-5 shadow-2xl animate-pop space-y-4">
+      <h4 id="confirmTitle" class="text-sm font-bold">Подтверждение</h4>
+      <p id="confirmMessage" class="text-xs text-stone-600 dark:text-zinc-300 leading-relaxed"></p>
+      <div class="flex justify-end gap-2">
+        <button id="confirmCancel" class="px-3.5 py-2 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-semibold hover:bg-stone-50 dark:hover:bg-zinc-800">Отмена</button>
+        <button id="confirmOk" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold">Да, выполнить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[70] flex flex-col gap-2 items-center pointer-events-none"></div>
+
+  <script>
+    const STORAGE_KEY = 'kinopolka_couple_tracker_v1';
+
+    const CATEGORIES = {
+      movie:   { label: 'Фильм',       plural: 'Фильмы',       emoji: '🎬', badge: 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border-rose-200/70 dark:border-rose-800/50', bar: '#E11D48' },
+      series:  { label: 'Сериал',      plural: 'Сериалы',      emoji: '📺', badge: 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border-blue-200/70 dark:border-blue-800/50', bar: '#2563EB' },
+      anime:   { label: 'Аниме',       plural: 'Аниме',        emoji: '🌸', badge: 'bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300 border-violet-200/70 dark:border-violet-800/50', bar: '#7C3AED' },
+      cartoon: { label: 'Мультфильм',  plural: 'Мультфильмы',  emoji: '✨', badge: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200/70 dark:border-amber-800/50', bar: '#D97706' },
+      game:    { label: 'Игра',        plural: 'Игры',         emoji: '🎮', badge: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200/70 dark:border-emerald-800/50', bar: '#059669' },
+    };
+
+    const STATUSES = {
+      planned:  { label: 'В планах',    short: 'В планах',    emoji: '📌', badge: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60' },
+      watching: { label: 'В процессе',  short: 'Смотрим',     emoji: '▶️', badge: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/60' },
+      watched:  { label: 'Просмотрено', short: 'Готово',      emoji: '✅', badge: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60' },
+      dropped:  { label: 'Отложено',    short: 'Отложено',    emoji: '⏸️', badge: 'bg-stone-100 text-stone-600 border-stone-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700' },
+    };
+
+    function getSeedItems() {
+      const base = 1766000000000;
+      const make = (i, title, category, status, duration = '', note = '') => ({
+        id: 'seed-' + String(i).padStart(3, '0'),
+        title,
+        category,
+        status,
+        duration,
+        epCurrent: null,
+        epTotal: null,
+        ratingA: null,
+        ratingB: null,
+        commentA: '',
+        commentB: '',
+        note,
+        updatedAt: base + i * 1000,
+      });
+
+      return [
+        // В планах (из таблицы "чо посмотреть")
+        make(1,  'Ведьмина Служба доставки', 'anime', 'planned', '1 ч 30 мин'),
+        make(2,  'Мой сосед Тоторо', 'anime', 'planned', '1 ч 26 мин'),
+        make(3,  'Твоё имя', 'anime', 'planned', '1 ч 43 мин'),
+        make(4,  'Форма голоса', 'anime', 'planned', '2 ч 13 мин'),
+        make(5,  'Лунтик', 'cartoon', 'planned', '', 'с батьком'),
+
+        // Просмотрено — Фильмы
+        make(6,  'Аватар: путь воды', 'movie', 'watched'),
+        make(7,  'Алиса в стране чудес', 'movie', 'watched'),
+        make(8,  'Борат', 'movie', 'watched'),
+        make(9,  'Буратино', 'movie', 'watched'),
+        make(10, 'Впритык', 'movie', 'watched'),
+        make(11, 'Выход 8', 'movie', 'watched'),
+        make(12, 'Голосовой помощник', 'movie', 'watched'),
+        make(13, 'Домовёнок Кузя', 'movie', 'watched'),
+        make(14, 'Интерстеллар', 'movie', 'watched'),
+        make(15, 'Король говорит', 'movie', 'watched'),
+        make(16, 'Майор Пейн', 'movie', 'watched'),
+        make(17, 'На солнце вдоль рядов кукурузы', 'movie', 'watched'),
+        make(18, 'Паразиты', 'movie', 'watched'),
+        make(19, 'Проект: конец света', 'movie', 'watched'),
+        make(20, 'Простоквашино', 'movie', 'watched'),
+        make(21, 'Синистер', 'movie', 'watched'),
+        make(22, 'Страшные истории для рассказа в темноте', 'movie', 'watched'),
+        make(23, 'Тупой и еще тупее 1', 'movie', 'watched'),
+        make(24, 'Майкл', 'movie', 'watched'),
+        make(25, 'Царство небесное', 'movie', 'watched'),
+        make(26, 'Битва Моторов', 'movie', 'watched'),
+        make(27, 'Колобок', 'movie', 'watched'),
+        make(28, 'Груз 200', 'movie', 'watched'),
+        make(29, 'Человек-паук: через вселенные (1)', 'movie', 'watched'),
+        make(30, 'Человек-паук: паутина (2)', 'movie', 'watched'),
+
+        // Просмотрено — Игры
+        make(31, 'Indika', 'game', 'watched'),
+        make(32, 'Peak', 'game', 'watched'),
+        make(33, "Don't Starve Together", 'game', 'watched'),
+        make(34, 'It Takes Two', 'game', 'watched'),
+        make(35, 'Valheim', 'game', 'watched'),
+
+        // Просмотрено — Сериалы
+        make(36, 'Топи', 'series', 'watched'),
+        make(37, 'Чернобыль', 'series', 'watched'),
+
+        // Просмотрено — Мультфильмы
+        make(38, 'Зверополис 2', 'cartoon', 'watched'),
+        make(39, 'Хранитель Луны', 'cartoon', 'watched'),
+        make(40, 'История игрушек 5', 'cartoon', 'watched'),
+        make(41, 'Мулан', 'cartoon', 'watched'),
+
+        // Просмотрено — Аниме
+        make(42, 'Ходячий Замок', 'anime', 'watched'),
+        make(43, 'Унесённые призраками', 'anime', 'watched'),
+        make(44, 'Киберпанк (1 сезон)', 'anime', 'watched', '1 сезон'),
+        make(45, 'Принцесса Мононоке', 'anime', 'watched'),
+      ];
+    }
+
+    function defaultState() {
+      return {
+        profiles: {
+          A: { name: 'Я', emoji: '💖' },
+          B: { name: 'Парень', emoji: '💙' },
+        },
+        activeProfile: 'A',
+        darkMode: false,
+        items: getSeedItems(),
+        deletedIds: {},
+      };
+    }
+
+    let state = loadState();
+    let ui = {
+      status: 'all',
+      category: 'all',
+      ratingFilter: 'all',
+      sort: 'recent',
+      search: '',
+      view: 'cards',
+      page: 'library', // 'library' | 'stats'
+      tempRatingA: null,
+      tempRatingB: null,
+      pickedId: null,
+    };
+
+    let chartCategory = null;
+    let chartRatings = null;
+    let confirmCallback = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return defaultState();
+        const parsed = JSON.parse(raw);
+        if (!parsed || !Array.isArray(parsed.items)) return defaultState();
+        return {
+          ...defaultState(),
+          ...parsed,
+          profiles: {
+            A: { name: parsed.profiles?.A?.name || 'Я', emoji: parsed.profiles?.A?.emoji || '💖' },
+            B: { name: parsed.profiles?.B?.name || 'Парень', emoji: parsed.profiles?.B?.emoji || '💙' },
+          }
+        };
+      } catch (e) {
+        return defaultState();
+      }
+    }
+
+    function saveState(skipCloud = false) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        // Ignore storage restrictions
+      }
+      if (!skipCloud && typeof scheduleCloudPush === 'function') {
+        scheduleCloudPush();
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function parseDurationMinutes(str) {
+      if (!str) return null;
+      const s = String(str).toLowerCase().replace(',', '.');
+      let total = 0;
+      let matched = false;
+      const h = s.match(/(\d+(?:\.\d+)?)\s*(?:ч|час|ч\.|h)/);
+      const m = s.match(/(\d+)\s*(?:м|мин|м\.|min)/);
+      if (h) { total += parseFloat(h[1]) * 60; matched = true; }
+      if (m) { total += parseInt(m[1], 10); matched = true; }
+      return matched ? Math.round(total) : null;
+    }
+
+    function getAverage(item) {
+      const a = item.ratingA;
+      const b = item.ratingB;
+      if (a != null && b != null) return (a + b) / 2;
+      if (a != null) return a;
+      if (b != null) return b;
+      return null;
+    }
+
+    function getDiff(item) {
+      if (item.ratingA != null && item.ratingB != null) {
+        return Math.abs(item.ratingA - item.ratingB);
+      }
+      return null;
+    }
+
+    function formatScore(val) {
+      if (val == null || Number.isNaN(val)) return '—';
+      return Number.isInteger(val) ? String(val) : val.toFixed(1).replace(/\.0$/, '');
+    }
+
+    function showToast(msg, type = 'success') {
+      const wrap = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const color = type === 'error'
+        ? 'bg-rose-600 text-white'
+        : 'bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900';
+      el.className = `${color} px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold animate-pop pointer-events-auto`;
+      el.textContent = msg;
+      wrap.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.2s ease';
+        setTimeout(() => el.remove(), 220);
+      }, 2400);
+    }
+
+    function openConfirm(title, message, onOk) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      confirmCallback = onOk;
+      document.getElementById('confirmModal').classList.remove('hidden');
+    }
+
+    function applyTheme() {
+      document.documentElement.classList.toggle('dark', Boolean(state.darkMode));
+    }
+
+    function getFilteredItems() {
+      const q = ui.search.trim().toLowerCase();
+      let list = state.items.filter(item => {
+        if (ui.status !== 'all' && item.status !== ui.status) return false;
+        if (ui.category !== 'all' && item.category !== ui.category) return false;
+        if (q) {
+          const hay = [item.title, item.note, item.commentA, item.commentB, item.duration, CATEGORIES[item.category]?.label].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        const avg = getAverage(item);
+        const diff = getDiff(item);
+        if (ui.ratingFilter === 'rated' && avg == null) return false;
+        if (ui.ratingFilter === 'both_rated' && (item.ratingA == null || item.ratingB == null)) return false;
+        if (ui.ratingFilter === 'unrated' && avg != null) return false;
+        if (ui.ratingFilter === 'high' && (avg == null || avg < 8)) return false;
+        if (ui.ratingFilter === 'disagree' && (diff == null || diff < 2)) return false;
+        return true;
+      });
+
+      list.sort((x, y) => {
+        switch (ui.sort) {
+          case 'avg_desc':
+            return (getAverage(y) ?? -1) - (getAverage(x) ?? -1);
+          case 'avg_asc':
+            return (getAverage(x) ?? 99) - (getAverage(y) ?? 99);
+          case 'a_desc':
+            return (y.ratingA ?? -1) - (x.ratingA ?? -1);
+          case 'b_desc':
+            return (y.ratingB ?? -1) - (x.ratingB ?? -1);
+          case 'title_asc':
+            return x.title.localeCompare(y.title, 'ru');
+          case 'duration_asc': {
+            const dx = parseDurationMinutes(x.duration) ?? 99999;
+            const dy = parseDurationMinutes(y.duration) ?? 99999;
+            return dx - dy;
+          }
+          default:
+            return (y.updatedAt || 0) - (x.updatedAt || 0);
+        }
+      });
+
+      return list;
+    }
+
+    function renderProfileSwitches() {
+      const pA = state.profiles.A;
+      const pB = state.profiles.B;
+      const activeA = state.activeProfile === 'A';
+
+      const applyStyle = (btn, isActive, colorClass, emoji, name) => {
+        btn.className = isActive
+          ? `px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 text-xs font-semibold transition ${colorClass}`
+          : 'px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 text-xs font-medium text-stone-500 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800 transition';
+        btn.innerHTML = `<span>${escapeHtml(emoji)}</span><span class="max-w-[80px] truncate">${escapeHtml(name)}</span>`;
+      };
+
+      applyStyle(document.getElementById('switchA'), activeA, 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300', pA.emoji, pA.name);
+      applyStyle(document.getElementById('switchB'), !activeA, 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300', pB.emoji, pB.name);
+      applyStyle(document.getElementById('switchAMobile'), activeA, 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300', pA.emoji, pA.name);
+      applyStyle(document.getElementById('switchBMobile'), !activeA, 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300', pB.emoji, pB.name);
+
+      // Update sort dropdown labels with actual names
+      const sortSel = document.getElementById('sortSelect');
+      sortSel.querySelector('option[value="a_desc"]').textContent = `Оценка ${pA.name} ↓`;
+      sortSel.querySelector('option[value="b_desc"]').textContent = `Оценка ${pB.name} ↓`;
+    }
+
+    function renderKPIs() {
+      const total = state.items.length;
+      const planned = state.items.filter(i => i.status === 'planned').length;
+      const watched = state.items.filter(i => i.status === 'watched').length;
+      const avgs = state.items.map(getAverage).filter(v => v != null);
+      const mean = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : null;
+      const ratedCount = avgs.length;
+
+      const kpis = [
+        { label: 'Всего в коллекции', val: total, sub: `${watched} готово · ${planned} в планах`, icon: 'library', accent: 'text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-950/40' },
+        { label: 'В планах', val: planned, sub: 'ждут своего вечера', icon: 'bookmark', accent: 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40' },
+        { label: 'Просмотрено / пройдено', val: watched, sub: total ? `${Math.round((watched / total) * 100)}% от всего списка` : '0%', icon: 'check-circle-2', accent: 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40' },
+        { label: 'Средняя оценка пары', val: mean != null ? formatScore(mean) : '—', sub: ratedCount ? `по ${ratedCount} оценённым` : 'поставьте первые оценки', icon: 'heart', accent: 'text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40' },
+      ];
+
+      document.getElementById('kpiRow').innerHTML = kpis.map(k => `
+        <div class="bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 rounded-2xl p-4 shadow-sm flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-[11px] font-semibold text-stone-500 dark:text-zinc-400 truncate">${k.label}</div>
+            <div class="text-2xl font-extrabold tracking-tight mt-1">${k.val}</div>
+            <div class="text-[11px] text-stone-400 dark:text-zinc-500 mt-0.5 truncate">${k.sub}</div>
+          </div>
+          <div class="w-9 h-9 rounded-xl ${k.accent} flex items-center justify-center shrink-0">
+            <i data-lucide="${k.icon}" class="w-4 h-4"></i>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderFilters() {
+      const counts = {
+        all: state.items.length,
+        planned: state.items.filter(i => i.status === 'planned').length,
+        watching: state.items.filter(i => i.status === 'watching').length,
+        watched: state.items.filter(i => i.status === 'watched').length,
+        dropped: state.items.filter(i => i.status === 'dropped').length,
+      };
+
+      const statusOptions = [
+        { key: 'all', label: 'Все' },
+        { key: 'planned', label: 'В планах' },
+        { key: 'watching', label: 'В процессе' },
+        { key: 'watched', label: 'Просмотрено' },
+        { key: 'dropped', label: 'Отложено' },
+      ];
+
+      document.getElementById('statusTabs').innerHTML = statusOptions.map(o => {
+        const active = ui.status === o.key;
+        return `<button data-status="${o.key}" class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 ${
+          active
+            ? 'bg-white dark:bg-zinc-900 text-stone-900 dark:text-white shadow-sm'
+            : 'text-stone-500 dark:text-zinc-400 hover:text-stone-800 dark:hover:text-zinc-200'
+        }">
+          <span>${o.label}</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded-full ${active ? 'bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300' : 'text-stone-400'}">${counts[o.key]}</span>
+        </button>`;
+      }).join('');
+
+      const catItems = [
+        { key: 'all', label: 'Все категории', emoji: '🗂️', count: state.items.length },
+        ...Object.entries(CATEGORIES).map(([key, meta]) => ({
+          key,
+          label: meta.plural,
+          emoji: meta.emoji,
+          count: state.items.filter(i => i.category === key).length,
+        }))
+      ];
+
+      document.getElementById('categoryChips').innerHTML = catItems.map(c => {
+        const active = ui.category === c.key;
+        return `<button data-cat="${c.key}" class="px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition flex items-center gap-1.5 ${
+          active
+            ? 'bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-stone-900 dark:border-zinc-100'
+            : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200 dark:border-zinc-700 hover:border-stone-400 dark:hover:border-zinc-500'
+        }">
+          <span>${c.emoji}</span>
+          <span>${c.label}</span>
+          <span class="opacity-65 text-[10px]">${c.count}</span>
+        </button>`;
+      }).join('');
+
+      // View mode toggle
+      const vCards = document.getElementById('viewCards');
+      const vTable = document.getElementById('viewTable');
+      vCards.className = ui.view === 'cards' ? 'p-1.5 rounded-lg bg-white dark:bg-zinc-900 text-stone-900 dark:text-white shadow-sm' : 'p-1.5 rounded-lg text-stone-400 hover:text-stone-600 dark:hover:text-zinc-200';
+      vTable.className = ui.view === 'table' ? 'p-1.5 rounded-lg bg-white dark:bg-zinc-900 text-stone-900 dark:text-white shadow-sm' : 'p-1.5 rounded-lg text-stone-400 hover:text-stone-600 dark:hover:text-zinc-200';
+
+      document.getElementById('btnClearSearch').classList.toggle('hidden', !ui.search);
+
+      const hasFilters = ui.status !== 'all' || ui.category !== 'all' || ui.ratingFilter !== 'all' || ui.search.trim() !== '';
+      document.getElementById('btnResetFilters').classList.toggle('hidden', !hasFilters);
+    }
+
+    function renderItems() {
+      const list = getFilteredItems();
+      const container = document.getElementById('itemsContainer');
+      document.getElementById('resultsCount').textContent = `Показано: ${list.length} из ${state.items.length}`;
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white dark:bg-zinc-900 border border-dashed border-stone-300 dark:border-zinc-700 rounded-3xl p-12 text-center">
+            <div class="text-4xl mb-3">🍿</div>
+            <h3 class="text-sm font-bold">Ничего не найдено</h3>
+            <p class="text-xs text-stone-500 dark:text-zinc-400 mt-1">Попробуйте изменить фильтры или добавьте новый фильм, аниме или игру.</p>
+            <button data-action="open-add" class="mt-4 px-4 py-2 rounded-xl bg-stone-900 dark:bg-rose-600 text-white text-xs font-semibold hover:opacity-90 transition">+ Добавить запись</button>
+          </div>
+        `;
+        return;
+      }
+
+      const pA = state.profiles.A;
+      const pB = state.profiles.B;
+
+      if (ui.view === 'table') {
+        container.innerHTML = `
+          <div class="bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-sm">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="bg-stone-50 dark:bg-zinc-800/70 border-b border-stone-200 dark:border-zinc-700 text-stone-500 dark:text-zinc-400 font-semibold">
+                    <th class="py-3 px-4">Название</th>
+                    <th class="py-3 px-3 whitespace-nowrap">Категория</th>
+                    <th class="py-3 px-3 whitespace-nowrap">Статус</th>
+                    <th class="py-3 px-3 whitespace-nowrap">Длительность</th>
+                    <th class="py-3 px-3 text-center whitespace-nowrap">${escapeHtml(pA.emoji)} ${escapeHtml(pA.name)}</th>
+                    <th class="py-3 px-3 text-center whitespace-nowrap">${escapeHtml(pB.emoji)} ${escapeHtml(pB.name)}</th>
+                    <th class="py-3 px-3 text-center whitespace-nowrap">Средняя</th>
+                    <th class="py-3 px-4 text-right whitespace-nowrap">Действия</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-stone-100 dark:divide-zinc-800">
+                  ${list.map(item => {
+                    const cat = CATEGORIES[item.category] || CATEGORIES.movie;
+                    const st = STATUSES[item.status] || STATUSES.planned;
+                    const avg = getAverage(item);
+                    const diff = getDiff(item);
+                    return `
+                      <tr class="hover:bg-stone-50/80 dark:hover:bg-zinc-800/40 transition">
+                        <td class="py-3 px-4 font-semibold text-stone-900 dark:text-zinc-100">
+                          <div class="flex items-center gap-2">
+                            <span class="cursor-pointer hover:text-violet-600 dark:hover:text-violet-400" data-action="edit" data-id="${item.id}">${escapeHtml(item.title)}</span>
+                            ${item.note ? `<span class="text-[10px] font-normal px-2 py-0.5 rounded-full bg-stone-100 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400">${escapeHtml(item.note)}</span>` : ''}
+                          </div>
+                        </td>
+                        <td class="py-3 px-3 whitespace-nowrap">
+                          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium ${cat.badge}">${cat.emoji} ${cat.label}</span>
+                        </td>
+                        <td class="py-3 px-3 whitespace-nowrap">
+                          <button data-action="toggle-status" data-id="${item.id}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium hover:opacity-80 transition ${st.badge}" title="Нажмите, чтобы переключить статус">${st.emoji} ${st.label}</button>
+                        </td>
+                        <td class="py-3 px-3 text-stone-500 dark:text-zinc-400 whitespace-nowrap">${escapeHtml(item.duration || '—')}</td>
+                        <td class="py-3 px-3 text-center">
+                          <button data-action="quick-rate" data-id="${item.id}" data-who="A" class="px-2 py-1 rounded-lg font-bold ${item.ratingA != null ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300' : 'text-stone-300 dark:text-zinc-600 hover:bg-stone-100 dark:hover:bg-zinc-800'} transition">${formatScore(item.ratingA)}</button>
+                        </td>
+                        <td class="py-3 px-3 text-center">
+                          <button data-action="quick-rate" data-id="${item.id}" data-who="B" class="px-2 py-1 rounded-lg font-bold ${item.ratingB != null ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300' : 'text-stone-300 dark:text-zinc-600 hover:bg-stone-100 dark:hover:bg-zinc-800'} transition">${formatScore(item.ratingB)}</button>
+                        </td>
+                        <td class="py-3 px-3 text-center font-extrabold">
+                          ${avg != null ? `<span class="inline-flex items-center gap-1">${formatScore(avg)}${diff != null && diff >= 3 ? '<span title="Большое расхождение во вкусах!" class="text-rose-500">⚡</span>' : ''}</span>` : '<span class="text-stone-300 dark:text-zinc-600">—</span>'}
+                        </td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap">
+                          <button data-action="edit" data-id="${item.id}" class="p-1.5 rounded-lg text-stone-400 hover:text-stone-800 dark:hover:text-zinc-100 hover:bg-stone-100 dark:hover:bg-zinc-800 transition" title="Редактировать">
+                            <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                          </button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // Cards Grid
+      container.innerHTML = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+          ${list.map(item => {
+            const cat = CATEGORIES[item.category] || CATEGORIES.movie;
+            const st = STATUSES[item.status] || STATUSES.planned;
+            const avg = getAverage(item);
+            const diff = getDiff(item);
+            const hasMatch = item.ratingA != null && item.ratingB != null && item.ratingA >= 8.5 && item.ratingB >= 8.5;
+            const hasDispute = diff != null && diff >= 3;
+            const hasProgress = item.epTotal && item.epTotal > 0;
+            const pct = hasProgress ? Math.min(100, Math.round(((item.epCurrent || 0) / item.epTotal) * 100)) : 0;
+
+            return `
+              <article class="card-hover bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 rounded-2xl p-4 flex flex-col justify-between gap-3.5 shadow-sm">
+                <div class="space-y-2.5">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold ${cat.badge}">
+                        ${cat.emoji} ${cat.label}
+                      </span>
+                      <button data-action="toggle-status" data-id="${item.id}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium hover:opacity-80 transition ${st.badge}" title="Переключить статус">
+                        ${st.emoji} ${st.short}
+                      </button>
+                    </div>
+                    <button data-action="edit" data-id="${item.id}" class="p-1.5 -mr-1 -mt-1 rounded-xl text-stone-400 hover:text-stone-800 dark:hover:text-zinc-100 hover:bg-stone-100 dark:hover:bg-zinc-800 transition shrink-0" title="Редактировать и написать отзыв">
+                      <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
+
+                  <div>
+                    <h3 data-action="edit" data-id="${item.id}" class="text-[15px] font-bold leading-snug cursor-pointer hover:text-violet-600 dark:hover:text-violet-400 transition">${escapeHtml(item.title)}</h3>
+                    <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1 text-[11px] text-stone-500 dark:text-zinc-400">
+                      ${item.duration ? `<span class="inline-flex items-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i>${escapeHtml(item.duration)}</span>` : ''}
+                      ${item.note ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300 font-medium">${escapeHtml(item.note)}</span>` : ''}
+                    </div>
+                  </div>
+
+                  ${hasProgress ? `
+                    <div class="space-y-1 pt-0.5">
+                      <div class="flex items-center justify-between text-[11px]">
+                        <span class="text-stone-500 dark:text-zinc-400">Прогресс: <strong>${item.epCurrent || 0} / ${item.epTotal}</strong></span>
+                        <button data-action="inc-ep" data-id="${item.id}" class="px-2 py-0.5 rounded-md bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-300 font-semibold hover:bg-violet-100 dark:hover:bg-violet-900/50 transition">+1 серия</button>
+                      </div>
+                      <div class="h-1.5 rounded-full bg-stone-100 dark:bg-zinc-800 overflow-hidden">
+                        <div class="h-full rounded-full bg-violet-500 transition-all duration-300" style="width:${pct}%"></div>
+                      </div>
+                    </div>
+                  ` : ''}
+
+                  ${(item.commentA || item.commentB) ? `
+                    <div class="space-y-1 text-[11px] bg-stone-50 dark:bg-zinc-800/60 rounded-xl p-2.5 border border-stone-100 dark:border-zinc-800">
+                      ${item.commentA ? `<p class="text-stone-600 dark:text-zinc-300"><span class="font-semibold">${escapeHtml(pA.emoji)}</span> ${escapeHtml(item.commentA)}</p>` : ''}
+                      ${item.commentB ? `<p class="text-stone-600 dark:text-zinc-300"><span class="font-semibold">${escapeHtml(pB.emoji)}</span> ${escapeHtml(item.commentB)}</p>` : ''}
+                    </div>
+                  ` : ''}
+                </div>
+
+                <!-- Ratings Footer -->
+                <div class="pt-3 border-t border-stone-100 dark:border-zinc-800 flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5">
+                    <button data-action="quick-rate" data-id="${item.id}" data-who="A" class="px-2.5 py-1 rounded-xl border text-xs font-bold flex items-center gap-1 transition ${
+                      item.ratingA != null
+                        ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300'
+                        : 'bg-stone-50 dark:bg-zinc-800/70 border-stone-200/80 dark:border-zinc-700 text-stone-400 hover:border-rose-300 hover:text-rose-600'
+                    }" title="Поставить оценку от имени: ${escapeHtml(pA.name)}">
+                      <span>${escapeHtml(pA.emoji)}</span>
+                      <span>${item.ratingA != null ? formatScore(item.ratingA) : '—'}</span>
+                    </button>
+                    <button data-action="quick-rate" data-id="${item.id}" data-who="B" class="px-2.5 py-1 rounded-xl border text-xs font-bold flex items-center gap-1 transition ${
+                      item.ratingB != null
+                        ? 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-900/60 text-indigo-700 dark:text-indigo-300'
+                        : 'bg-stone-50 dark:bg-zinc-800/70 border-stone-200/80 dark:border-zinc-700 text-stone-400 hover:border-indigo-300 hover:text-indigo-600'
+                    }" title="Поставить оценку от имени: ${escapeHtml(pB.name)}">
+                      <span>${escapeHtml(pB.emoji)}</span>
+                      <span>${item.ratingB != null ? formatScore(item.ratingB) : '—'}</span>
+                    </button>
+                  </div>
+
+                  <div class="flex items-center gap-1.5">
+                    ${hasMatch ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300" title="Оба в восторге!">🔥 Хит</span>' : ''}
+                    ${hasDispute ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300" title="Мнения сильно разошлись">⚡ Спор</span>' : ''}
+                    ${avg != null ? `
+                      <span class="px-2 py-1 rounded-xl bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-extrabold flex items-center gap-1">
+                        ★ ${formatScore(avg)}
+                      </span>
+                    ` : `
+                      <button data-action="edit" data-id="${item.id}" class="text-[11px] font-semibold text-stone-400 hover:text-violet-600 dark:hover:text-violet-400 transition">Оценить</button>
+                    `}
+                  </div>
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderStats() {
+      const isDark = document.documentElement.classList.contains('dark');
+      const gridColor = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(28,27,24,0.08)';
+      const textColor = isDark ? '#A1A1AA' : '#57534E';
+
+      // Category Chart
+      const catKeys = Object.keys(CATEGORIES);
+      const watchedData = catKeys.map(k => state.items.filter(i => i.category === k && i.status === 'watched').length);
+      const plannedData = catKeys.map(k => state.items.filter(i => i.category === k && i.status !== 'watched').length);
+
+      if (chartCategory) chartCategory.destroy();
+      const ctxCat = document.getElementById('categoryChart').getContext('2d');
+      chartCategory = new Chart(ctxCat, {
+        type: 'bar',
+        data: {
+          labels: catKeys.map(k => CATEGORIES[k].plural),
+          datasets: [
+            { label: 'Просмотрено / Пройдено', data: watchedData, backgroundColor: '#10B981', borderRadius: 6 },
+            { label: 'В планах / Процессе', data: plannedData, backgroundColor: '#F59E0B', borderRadius: 6 },
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: textColor, font: { family: 'Inter', size: 11 } } } },
+          scales: {
+            x: { stacked: true, grid: { display: false }, ticks: { color: textColor } },
+            y: { stacked: true, beginAtZero: true, grid: { color: gridColor }, ticks: { stepSize: 2, color: textColor } }
+          }
+        }
+      });
+
+      // Ratings Distribution Chart
+      const scores = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+      const distA = scores.map(s => state.items.filter(i => i.ratingA === s).length);
+      const distB = scores.map(s => state.items.filter(i => i.ratingB === s).length);
+
+      if (chartRatings) chartRatings.destroy();
+      const ctxRat = document.getElementById('ratingsChart').getContext('2d');
+      chartRatings = new Chart(ctxRat, {
+        type: 'bar',
+        data: {
+          labels: scores.map(String),
+          datasets: [
+            { label: `${state.profiles.A.emoji} ${state.profiles.A.name}`, data: distA, backgroundColor: '#F43F5E', borderRadius: 6 },
+            { label: `${state.profiles.B.emoji} ${state.profiles.B.name}`, data: distB, backgroundColor: '#6366F1', borderRadius: 6 },
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: textColor, font: { family: 'Inter', size: 11 } } } },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: textColor } },
+            y: { beginAtZero: true, grid: { color: gridColor }, ticks: { stepSize: 1, color: textColor } }
+          }
+        }
+      });
+
+      // Top Rated
+      const top = state.items
+        .map(item => ({ item, avg: getAverage(item) }))
+        .filter(x => x.avg != null)
+        .sort((a, b) => b.avg - a.avg)
+        .slice(0, 5);
+
+      document.getElementById('topRatedList').innerHTML = top.length
+        ? top.map((x, idx) => `
+          <div class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800/60">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-6 h-6 rounded-lg bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 text-xs font-extrabold flex items-center justify-center shrink-0">${idx + 1}</span>
+              <span class="text-xs font-semibold truncate">${escapeHtml(x.item.title)}</span>
+            </div>
+            <span class="text-xs font-extrabold px-2 py-0.5 rounded-lg bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shrink-0">★ ${formatScore(x.avg)}</span>
+          </div>
+        `).join('')
+        : '<p class="text-xs text-stone-400 py-4 text-center">Пока нет оценённых записей. Поставьте оценки, и здесь появится ваш топ!</p>';
+
+      // Disagreements
+      const disputes = state.items
+        .map(item => ({ item, diff: getDiff(item) }))
+        .filter(x => x.diff != null && x.diff > 0)
+        .sort((a, b) => b.diff - a.diff)
+        .slice(0, 5);
+
+      document.getElementById('disagreementsList').innerHTML = disputes.length
+        ? disputes.map(x => `
+          <div class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-stone-50 dark:bg-zinc-800/60">
+            <span class="text-xs font-semibold truncate">${escapeHtml(x.item.title)}</span>
+            <div class="flex items-center gap-1.5 text-xs font-bold shrink-0">
+              <span class="text-rose-600 dark:text-rose-400">${escapeHtml(state.profiles.A.emoji)} ${x.item.ratingA}</span>
+              <span class="text-stone-400">vs</span>
+              <span class="text-indigo-600 dark:text-indigo-400">${escapeHtml(state.profiles.B.emoji)} ${x.item.ratingB}</span>
+            </div>
+          </div>
+        `).join('')
+        : '<p class="text-xs text-stone-400 py-4 text-center">Пока никто не поспорил! Оцените одни и те же тайтлы вдвоём.</p>';
+    }
+
+    function renderAll() {
+      applyTheme();
+      renderProfileSwitches();
+      renderKPIs();
+      renderFilters();
+
+      const isStats = ui.page === 'stats';
+      document.getElementById('libraryView').classList.toggle('hidden', isStats);
+      document.getElementById('statsView').classList.toggle('hidden', !isStats);
+
+      if (isStats) {
+        renderStats();
+      } else {
+        renderItems();
+      }
+
+      if (window.lucide) {
+        window.lucide.createIcons();
+      }
+    }
+
+    function renderRatingPickers() {
+      const renderOne = (who, containerId, valId, activeBg) => {
+        const val = who === 'A' ? ui.tempRatingA : ui.tempRatingB;
+        document.getElementById(valId).textContent = val != null ? `${val} / 10` : 'без оценки';
+        const btns = [];
+        for (let n = 1; n <= 10; n++) {
+          const active = val === n;
+          btns.push(`<button type="button" data-pick-who="${who}" data-pick-val="${n}" class="flex-1 h-8 rounded-lg text-xs font-bold border transition ${
+            active
+              ? `${activeBg} text-white border-transparent shadow-sm`
+              : 'bg-white dark:bg-zinc-900 border-stone-200 dark:border-zinc-700 text-stone-600 dark:text-zinc-300 hover:border-stone-400'
+          }">${n}</button>`);
+        }
+        btns.push(`<button type="button" data-pick-who="${who}" data-pick-val="clear" class="px-2 h-8 rounded-lg text-[10px] font-semibold border border-stone-200 dark:border-zinc-700 text-stone-400 hover:text-stone-700 dark:hover:text-zinc-200" title="Сбросить оценку">✕</button>`);
+        document.getElementById(containerId).innerHTML = btns.join('');
+      };
+
+      renderOne('A', 'pickerRatingA', 'valRatingA', 'bg-rose-500');
+      renderOne('B', 'pickerRatingB', 'valRatingB', 'bg-indigo-500');
+    }
+
+    function openItemModal(item = null, focusWho = null) {
+      const isEdit = Boolean(item);
+      document.getElementById('itemModalTitle').textContent = isEdit ? 'Редактировать запись' : 'Новая запись';
+      document.getElementById('editItemId').value = isEdit ? item.id : '';
+      document.getElementById('fTitle').value = isEdit ? item.title : '';
+      document.getElementById('fCategory').value = isEdit ? item.category : (ui.category !== 'all' ? ui.category : 'movie');
+      document.getElementById('fStatus').value = isEdit ? item.status : (ui.status !== 'all' ? ui.status : 'planned');
+      document.getElementById('fDuration').value = isEdit ? (item.duration || '') : '';
+      document.getElementById('fEpCurrent').value = isEdit && item.epCurrent != null ? item.epCurrent : '';
+      document.getElementById('fEpTotal').value = isEdit && item.epTotal != null ? item.epTotal : '';
+      document.getElementById('fCommentA').value = isEdit ? (item.commentA || '') : '';
+      document.getElementById('fCommentB').value = isEdit ? (item.commentB || '') : '';
+      document.getElementById('fNote').value = isEdit ? (item.note || '') : '';
+
+      ui.tempRatingA = isEdit ? item.ratingA : null;
+      ui.tempRatingB = isEdit ? item.ratingB : null;
+
+      document.getElementById('labelRatingA').textContent = `${state.profiles.A.emoji} ${state.profiles.A.name}`;
+      document.getElementById('labelRatingB').textContent = `${state.profiles.B.emoji} ${state.profiles.B.name}`;
+      document.getElementById('btnDeleteItem').classList.toggle('hidden', !isEdit);
+
+      renderRatingPickers();
+      document.getElementById('itemModal').classList.remove('hidden');
+
+      if (focusWho === 'A') document.getElementById('fCommentA').focus();
+      else if (focusWho === 'B') document.getElementById('fCommentB').focus();
+      else if (!isEdit) document.getElementById('fTitle').focus();
+
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function closeItemModal() {
+      document.getElementById('itemModal').classList.add('hidden');
+    }
+
+    function copyTextFallback(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(text).catch(() => legacyCopy(text));
+      }
+      legacyCopy(text);
+      return Promise.resolve();
+    }
+
+    function legacyCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      ta.remove();
+    }
+
+    function downloadFile(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 500);
+    }
+
+    function mergePayload(payload) {
+      if (!payload || !Array.isArray(payload.items)) {
+        showToast('Неверный формат файла JSON', 'error');
+        return;
+      }
+      let added = 0;
+      let updated = 0;
+      const byId = new Map(state.items.map(it => [it.id, it]));
+
+      for (const incoming of payload.items) {
+        if (!incoming || !incoming.id || !incoming.title) continue;
+        const existing = byId.get(incoming.id);
+        if (!existing) {
+          byId.set(incoming.id, incoming);
+          added++;
+        } else if ((incoming.updatedAt || 0) > (existing.updatedAt || 0)) {
+          byId.set(incoming.id, {
+            ...existing,
+            ...incoming,
+            ratingA: incoming.ratingA ?? existing.ratingA,
+            ratingB: incoming.ratingB ?? existing.ratingB,
+          });
+          updated++;
+        }
+      }
+
+      state.items = Array.from(byId.values());
+      if (payload.profiles) {
+        state.profiles = {
+          A: { name: payload.profiles.A?.name || state.profiles.A.name, emoji: payload.profiles.A?.emoji || state.profiles.A.emoji },
+          B: { name: payload.profiles.B?.name || state.profiles.B.name, emoji: payload.profiles.B?.emoji || state.profiles.B.emoji },
+        };
+      }
+
+      saveState();
+      renderAll();
+      document.getElementById('importJsonArea').value = '';
+      showToast(`Слияние готово: +${added} новых, обновлено ${updated}`);
+    }
+
+    // Event Listeners
+    const switchProfile = (who) => {
+      state.activeProfile = who;
+      saveState();
+      renderProfileSwitches();
+    };
+    document.getElementById('switchA').addEventListener('click', () => switchProfile('A'));
+    document.getElementById('switchB').addEventListener('click', () => switchProfile('B'));
+    document.getElementById('switchAMobile').addEventListener('click', () => switchProfile('A'));
+    document.getElementById('switchBMobile').addEventListener('click', () => switchProfile('B'));
+
+    document.getElementById('btnTheme').addEventListener('click', () => {
+      state.darkMode = !state.darkMode;
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById('btnStatsToggle').addEventListener('click', () => {
+      ui.page = ui.page === 'stats' ? 'library' : 'stats';
+      renderAll();
+    });
+    document.getElementById('btnBackToLibrary').addEventListener('click', () => {
+      ui.page = 'library';
+      renderAll();
+    });
+
+    document.getElementById('btnAdd').addEventListener('click', () => openItemModal(null));
+    document.getElementById('closeItemModal').addEventListener('click', closeItemModal);
+    document.getElementById('btnCancelItem').addEventListener('click', closeItemModal);
+
+    // Delegate filter tabs & chips
+    document.getElementById('statusTabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-status]');
+      if (!btn) return;
+      ui.status = btn.dataset.status;
+      renderAll();
+    });
+
+    document.getElementById('categoryChips').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-cat]');
+      if (!btn) return;
+      ui.category = btn.dataset.cat;
+      renderAll();
+    });
+
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      ui.search = e.target.value;
+      renderFilters();
+      renderItems();
+      if (window.lucide) window.lucide.createIcons();
+    });
+    document.getElementById('btnClearSearch').addEventListener('click', () => {
+      ui.search = '';
+      document.getElementById('searchInput').value = '';
+      renderAll();
+    });
+
+    document.getElementById('ratingFilter').addEventListener('change', (e) => {
+      ui.ratingFilter = e.target.value;
+      renderAll();
+    });
+    document.getElementById('sortSelect').addEventListener('change', (e) => {
+      ui.sort = e.target.value;
+      renderAll();
+    });
+    document.getElementById('viewCards').addEventListener('click', () => { ui.view = 'cards'; renderAll(); });
+    document.getElementById('viewTable').addEventListener('click', () => { ui.view = 'table'; renderAll(); });
+
+    document.getElementById('btnResetFilters').addEventListener('click', () => {
+      ui.status = 'all';
+      ui.category = 'all';
+      ui.ratingFilter = 'all';
+      ui.search = '';
+      document.getElementById('searchInput').value = '';
+      document.getElementById('ratingFilter').value = 'all';
+      renderAll();
+    });
+
+    // Delegate item card/table actions
+    document.getElementById('itemsContainer').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const action = btn.dataset.action;
+      if (action === 'open-add') {
+        openItemModal(null);
+        return;
+      }
+      const id = btn.dataset.id;
+      const item = state.items.find(i => i.id === id);
+      if (!item) return;
+
+      if (action === 'edit') {
+        openItemModal(item);
+      } else if (action === 'quick-rate') {
+        const who = btn.dataset.who;
+        openItemModal(item, who);
+      } else if (action === 'toggle-status') {
+        const order = ['planned', 'watching', 'watched'];
+        const nextIdx = (order.indexOf(item.status) + 1) % order.length;
+        item.status = order[nextIdx];
+        item.updatedAt = Date.now();
+        saveState();
+        renderAll();
+        showToast(`«${item.title}» → ${STATUSES[item.status].label}`);
+      } else if (action === 'inc-ep') {
+        item.epCurrent = Math.min(item.epTotal || 999, (item.epCurrent || 0) + 1);
+        if (item.epTotal && item.epCurrent >= item.epTotal) {
+          item.status = 'watched';
+          showToast(`Сезон «${item.title}» завершён!`);
+        }
+        item.updatedAt = Date.now();
+        saveState();
+        renderAll();
+      }
+    });
+
+    // Rating pickers inside modal
+    document.getElementById('itemForm').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pick-who]');
+      if (!btn) return;
+      const who = btn.dataset.pickWho;
+      const raw = btn.dataset.pickVal;
+      const val = raw === 'clear' ? null : parseInt(raw, 10);
+      if (who === 'A') ui.tempRatingA = val;
+      else ui.tempRatingB = val;
+      renderRatingPickers();
+    });
+
+    // Save item form
+    document.getElementById('itemForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const id = document.getElementById('editItemId').value;
+      const title = document.getElementById('fTitle').value.trim();
+      if (!title) return;
+
+      const epCurRaw = document.getElementById('fEpCurrent').value;
+      const epTotRaw = document.getElementById('fEpTotal').value;
+
+      const data = {
+        title,
+        category: document.getElementById('fCategory').value,
+        status: document.getElementById('fStatus').value,
+        duration: document.getElementById('fDuration').value.trim(),
+        epCurrent: epCurRaw !== '' ? parseInt(epCurRaw, 10) : null,
+        epTotal: epTotRaw !== '' ? parseInt(epTotRaw, 10) : null,
+        ratingA: ui.tempRatingA,
+        ratingB: ui.tempRatingB,
+        commentA: document.getElementById('fCommentA').value.trim(),
+        commentB: document.getElementById('fCommentB').value.trim(),
+        note: document.getElementById('fNote').value.trim(),
+        updatedAt: Date.now(),
+      };
+
+      if (id) {
+        const idx = state.items.findIndex(i => i.id === id);
+        if (idx !== -1) state.items[idx] = { ...state.items[idx], ...data };
+        showToast('Изменения сохранены');
+      } else {
+        state.items.unshift({
+          id: 'item-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          ...data,
+        });
+        showToast(`Добавлено: «${title}»`);
+      }
+
+      saveState();
+      closeItemModal();
+      renderAll();
+    });
+
+    document.getElementById('btnDeleteItem').addEventListener('click', () => {
+      const id = document.getElementById('editItemId').value;
+      const item = state.items.find(i => i.id === id);
+      if (!item) return;
+      openConfirm('Удалить запись?', `Вы точно хотите удалить «${item.title}» из общего списка?`, () => {
+        state.deletedIds = state.deletedIds || {};
+        state.deletedIds[id] = Date.now();
+        state.items = state.items.filter(i => i.id !== id);
+        saveState();
+        closeItemModal();
+        renderAll();
+        showToast('Удалено');
+      });
+    });
+
+    // Random Picker
+    let spinTimer = null;
+    document.getElementById('btnRandom').addEventListener('click', () => {
+      ui.pickedId = null;
+      document.getElementById('btnStartPicked').classList.add('hidden');
+      document.getElementById('rndResultBox').innerHTML = '<p class="text-sm text-stone-400 dark:text-zinc-500">Нажмите «Выбрать случайно», и судьба решит за вас ✨</p>';
+      document.getElementById('randomModal').classList.remove('hidden');
+      if (window.lucide) window.lucide.createIcons();
+    });
+    document.getElementById('closeRandomModal').addEventListener('click', () => {
+      if (spinTimer) clearInterval(spinTimer);
+      document.getElementById('randomModal').classList.add('hidden');
+    });
+
+    document.getElementById('btnSpinRandom').addEventListener('click', () => {
+      const stFilter = document.getElementById('rndStatus').value;
+      const catFilter = document.getElementById('rndCategory').value;
+      const pool = state.items.filter(i => {
+        if (stFilter === 'planned' && i.status !== 'planned') return false;
+        if (stFilter === 'all_unwatched' && i.status === 'watched') return false;
+        if (catFilter !== 'all' && i.category !== catFilter) return false;
+        return true;
+      });
+
+      const box = document.getElementById('rndResultBox');
+      const startBtn = document.getElementById('btnStartPicked');
+      startBtn.classList.add('hidden');
+
+      if (!pool.length) {
+        box.innerHTML = '<p class="text-xs text-rose-500 font-semibold">В этом фильтре пусто — добавьте тайтлы или выберите другой фильтр!</p>';
+        return;
+      }
+
+      if (spinTimer) clearInterval(spinTimer);
+      let ticks = 0;
+      const maxTicks = 12;
+      spinTimer = setInterval(() => {
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        const cat = CATEGORIES[pick.category] || CATEGORIES.movie;
+        box.innerHTML = `
+          <div class="slot-tick space-y-1.5">
+            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${cat.badge}">${cat.emoji} ${cat.label}</span>
+            <div class="text-lg font-extrabold tracking-tight">${escapeHtml(pick.title)}</div>
+            ${pick.duration ? `<div class="text-xs text-stone-500 dark:text-zinc-400">⏱ ${escapeHtml(pick.duration)}</div>` : ''}
+          </div>
+        `;
+        ticks++;
+        if (ticks >= maxTicks) {
+          clearInterval(spinTimer);
+          ui.pickedId = pick.id;
+          if (pick.status !== 'watching' && pick.status !== 'watched') {
+            startBtn.classList.remove('hidden');
+          }
+        }
+      }, 75);
+    });
+
+    document.getElementById('btnStartPicked').addEventListener('click', () => {
+      if (!ui.pickedId) return;
+      const item = state.items.find(i => i.id === ui.pickedId);
+      if (!item) return;
+      item.status = 'watching';
+      item.updatedAt = Date.now();
+      saveState();
+      renderAll();
+      document.getElementById('randomModal').classList.add('hidden');
+      showToast(`Приятного просмотра: «${item.title}»!`);
+    });
+
+    // Sync & Profiles Modal
+    document.getElementById('btnSync').addEventListener('click', () => {
+      document.getElementById('profEmojiA').value = state.profiles.A.emoji;
+      document.getElementById('profNameA').value = state.profiles.A.name;
+      document.getElementById('profEmojiB').value = state.profiles.B.emoji;
+      document.getElementById('profNameB').value = state.profiles.B.name;
+      document.getElementById('sbUrl').value = cloudConfig.url || '';
+      document.getElementById('sbKey').value = cloudConfig.key || '';
+      document.getElementById('sbRoom').value = cloudConfig.room || '';
+      updateCloudUI();
+      document.getElementById('syncModal').classList.remove('hidden');
+      if (window.lucide) window.lucide.createIcons();
+    });
+    document.getElementById('closeSyncModal').addEventListener('click', () => {
+      document.getElementById('syncModal').classList.add('hidden');
+    });
+
+    document.getElementById('btnSaveProfiles').addEventListener('click', () => {
+      state.profiles.A.emoji = document.getElementById('profEmojiA').value.trim() || '💖';
+      state.profiles.A.name = document.getElementById('profNameA').value.trim() || 'Я';
+      state.profiles.B.emoji = document.getElementById('profEmojiB').value.trim() || '💙';
+      state.profiles.B.name = document.getElementById('profNameB').value.trim() || 'Парень';
+      saveState();
+      renderAll();
+      showToast('Имена сохранены');
+    });
+
+    const getExportObject = () => ({
+      exportedAt: new Date().toISOString(),
+      profiles: state.profiles,
+      items: state.items,
+    });
+
+    document.getElementById('btnCopyJson').addEventListener('click', () => {
+      copyTextFallback(JSON.stringify(getExportObject())).then(() => {
+        showToast('Код скопирован — отправьте его партнёру!');
+      });
+    });
+
+    document.getElementById('btnExportJson').addEventListener('click', () => {
+      downloadFile('kinopolka-backup.json', JSON.stringify(getExportObject(), null, 2), 'application/json');
+      showToast('Файл JSON сохранён');
+    });
+
+    document.getElementById('btnExportCsv').addEventListener('click', () => {
+      const headers = ['Название', 'Категория', 'Статус', 'Длительность', `Оценка (${state.profiles.A.name})`, `Оценка (${state.profiles.B.name})`, 'Средняя', 'Отзыв A', 'Отзыв B', 'Заметка'];
+      const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const rows = state.items.map(i => [
+        i.title,
+        CATEGORIES[i.category]?.label || i.category,
+        STATUSES[i.status]?.label || i.status,
+        i.duration || '',
+        i.ratingA ?? '',
+        i.ratingB ?? '',
+        getAverage(i) != null ? formatScore(getAverage(i)) : '',
+        i.commentA || '',
+        i.commentB || '',
+        i.note || '',
+      ].map(esc).join(','));
+      const csv = '\uFEFF' + [headers.map(esc).join(','), ...rows].join('\n');
+      downloadFile('kinopolka.csv', csv, 'text/csv;charset=utf-8;');
+      showToast('CSV-файл готов для Google Таблиц');
+    });
+
+    document.getElementById('btnMergeJson').addEventListener('click', () => {
+      const raw = document.getElementById('importJsonArea').value.trim();
+      if (!raw) {
+        showToast('Вставьте JSON-код в поле выше', 'error');
+        return;
+      }
+      try {
+        mergePayload(JSON.parse(raw));
+      } catch (e) {
+        showToast('Ошибка чтения JSON — проверьте, всё ли скопировано', 'error');
+      }
+    });
+
+    document.getElementById('importFileInput').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          mergePayload(JSON.parse(reader.result));
+        } catch (err) {
+          showToast('Не удалось прочитать файл JSON', 'error');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    document.getElementById('btnResetDemo').addEventListener('click', () => {
+      openConfirm('Сбросить данные?', 'Все добавленные вручную записи и оценки будут заменены на исходные 45 записей из вашей Google Таблицы.', () => {
+        state = defaultState();
+        saveState();
+        document.getElementById('syncModal').classList.add('hidden');
+        renderAll();
+        showToast('Данные сброшены к вашей таблице');
+      });
+    });
+
+    // Confirm modal buttons
+    document.getElementById('confirmCancel').addEventListener('click', () => {
+      confirmCallback = null;
+      document.getElementById('confirmModal').classList.add('hidden');
+    });
+    document.getElementById('confirmOk').addEventListener('click', () => {
+      const fn = confirmCallback;
+      confirmCallback = null;
+      document.getElementById('confirmModal').classList.add('hidden');
+      if (fn) fn();
+    });
+
+    // Close modals on backdrop click or Escape
+    ['itemModal', 'randomModal', 'syncModal', 'confirmModal'].forEach(id => {
+      document.getElementById(id).addEventListener('click', (e) => {
+        if (e.target.id === id) {
+          document.getElementById(id).classList.add('hidden');
+          if (id === 'randomModal' && spinTimer) clearInterval(spinTimer);
+        }
+      });
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        ['itemModal', 'randomModal', 'syncModal', 'confirmModal'].forEach(id => {
+          document.getElementById(id).classList.add('hidden');
+        });
+        if (spinTimer) clearInterval(spinTimer);
+      }
+    });
+
+    // ===== Cloud Sync (Supabase REST) =====
+    const CLOUD_KEY = 'kinopolka_cloud_cfg_v1';
+    const SUPABASE_SQL = `create table if not exists public.kinopolka_rooms (
+  room_id text primary key,
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.kinopolka_rooms enable row level security;
+
+drop policy if exists "kinopolka_public_read" on public.kinopolka_rooms;
+drop policy if exists "kinopolka_public_insert" on public.kinopolka_rooms;
+drop policy if exists "kinopolka_public_update" on public.kinopolka_rooms;
+
+create policy "kinopolka_public_read" on public.kinopolka_rooms
+  for select using (true);
+
+create policy "kinopolka_public_insert" on public.kinopolka_rooms
+  for insert with check (true);
+
+create policy "kinopolka_public_update" on public.kinopolka_rooms
+  for update using (true);`;
+
+    let cloudConfig = loadCloudConfig();
+    let cloudStatus = { state: 'offline', message: '', lastSync: null };
+    let cloudPollTimer = null;
+    let cloudPushTimer = null;
+    let cloudBusy = false;
+
+    function loadCloudConfig() {
+      try {
+        const raw = localStorage.getItem(CLOUD_KEY);
+        if (!raw) return { url: '', key: '', room: '', enabled: false };
+        const parsed = JSON.parse(raw);
+        return {
+          url: normalizeSupabaseUrl(parsed.url || ''),
+          key: String(parsed.key || '').trim(),
+          room: String(parsed.room || '').trim(),
+          enabled: Boolean(parsed.enabled && parsed.url && parsed.key && parsed.room),
+        };
+      } catch (e) {
+        return { url: '', key: '', room: '', enabled: false };
+      }
+    }
+
+    function saveCloudConfig() {
+      try {
+        localStorage.setItem(CLOUD_KEY, JSON.stringify(cloudConfig));
+      } catch (e) {}
+    }
+
+    function applyInviteHash() {
+      try {
+        if (!location.hash || !location.hash.includes('sync=')) return;
+        const raw = location.hash.split('sync=')[1].split('&')[0];
+        const decoded = JSON.parse(decodeURIComponent(escape(atob(raw))));
+        if (decoded && decoded.url && decoded.key && decoded.room) {
+          cloudConfig = {
+            url: String(decoded.url).trim().replace(/\/+$/, ''),
+            key: String(decoded.key).trim(),
+            room: String(decoded.room).trim(),
+            enabled: true,
+          };
+          saveCloudConfig();
+          history.replaceState(null, '', location.pathname + location.search);
+          showToast('Облачная комната подключена по ссылке!');
+        }
+      } catch (e) {}
+    }
+
+    function updateCloudUI() {
+      const dot = document.getElementById('cloudDot');
+      const label = document.getElementById('cloudBtnLabel');
+      const badge = document.getElementById('cloudStatusBadge');
+      const msgEl = document.getElementById('cloudStatusMsg');
+      const btnSyncNow = document.getElementById('btnCloudSyncNow');
+      const btnInvite = document.getElementById('btnCopyInvite');
+      const btnDisc = document.getElementById('btnCloudDisconnect');
+
+      const enabled = Boolean(cloudConfig.enabled && cloudConfig.url && cloudConfig.key && cloudConfig.room);
+      if (btnSyncNow) btnSyncNow.classList.toggle('hidden', !enabled);
+      if (btnInvite) btnInvite.classList.toggle('hidden', !enabled);
+      if (btnDisc) btnDisc.classList.toggle('hidden', !enabled);
+
+      if (!enabled) {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-stone-300 dark:bg-zinc-600 shrink-0';
+        if (label) label.textContent = 'Облако';
+        if (badge) {
+          badge.textContent = 'Локально';
+          badge.className = 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/90 dark:bg-zinc-900 text-stone-500 dark:text-zinc-400 border border-stone-200 dark:border-zinc-700';
+        }
+      } else if (cloudStatus.state === 'syncing') {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0';
+        if (label) label.textContent = 'Синхр...';
+        if (badge) {
+          badge.textContent = 'Синхронизация';
+          badge.className = 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800';
+        }
+      } else if (cloudStatus.state === 'error') {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-rose-500 shrink-0';
+        if (label) label.textContent = 'Ошибка';
+        if (badge) {
+          badge.textContent = 'Ошибка связи';
+          badge.className = 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800';
+        }
+      } else {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+        if (label) label.textContent = 'Онлайн';
+        if (badge) {
+          badge.textContent = 'Онлайн';
+          badge.className = 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800';
+        }
+      }
+
+      if (msgEl) {
+        if (cloudStatus.message) {
+          msgEl.textContent = cloudStatus.message;
+          msgEl.classList.remove('hidden');
+          msgEl.className = cloudStatus.state === 'error'
+            ? 'text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+            : 'text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-white/85 dark:bg-zinc-900/80 border border-emerald-200 dark:border-emerald-900/60 text-emerald-800 dark:text-emerald-300';
+        } else {
+          msgEl.classList.add('hidden');
+        }
+      }
+    }
+
+    function mergeRemoteData(remote) {
+      if (!remote || !Array.isArray(remote.items)) return false;
+      let changed = false;
+
+      const mergedDeleted = { ...(state.deletedIds || {}) };
+      for (const [id, ts] of Object.entries(remote.deletedIds || {})) {
+        if (!mergedDeleted[id] || ts > mergedDeleted[id]) {
+          mergedDeleted[id] = ts;
+          changed = true;
+        }
+      }
+
+      const byId = new Map();
+      for (const it of state.items) {
+        if (!it || !it.id) continue;
+        if (mergedDeleted[it.id] && mergedDeleted[it.id] >= (it.updatedAt || 0)) {
+          changed = true;
+          continue;
+        }
+        byId.set(it.id, it);
+      }
+
+      for (const inc of remote.items) {
+        if (!inc || !inc.id || !inc.title) continue;
+        if (mergedDeleted[inc.id] && mergedDeleted[inc.id] >= (inc.updatedAt || 0)) {
+          continue;
+        }
+        const cur = byId.get(inc.id);
+        if (!cur) {
+          byId.set(inc.id, inc);
+          changed = true;
+        } else if ((inc.updatedAt || 0) > (cur.updatedAt || 0)) {
+          byId.set(inc.id, {
+            ...cur,
+            ...inc,
+          });
+          changed = true;
+        }
+      }
+
+      state.deletedIds = mergedDeleted;
+      state.items = Array.from(byId.values());
+
+      if (remote.profiles && (!state.profilesUpdatedAt || (remote.profilesUpdatedAt || 0) > state.profilesUpdatedAt)) {
+        state.profiles = {
+          A: { name: remote.profiles.A?.name || state.profiles.A.name, emoji: remote.profiles.A?.emoji || state.profiles.A.emoji },
+          B: { name: remote.profiles.B?.name || state.profiles.B.name, emoji: remote.profiles.B?.emoji || state.profiles.B.emoji },
+        };
+        state.profilesUpdatedAt = remote.profilesUpdatedAt || Date.now();
+        changed = true;
+      }
+
+      return changed;
+    }
+
+    function normalizeSupabaseUrl(raw) {
+      let u = String(raw || '').trim();
+      if (!u) return '';
+      // If user pasted a Supabase Dashboard URL like https://supabase.com/dashboard/project/abcdef123456/...
+      const dashMatch = u.match(/supabase\.com\/dashboard\/project\/([a-z0-9-]+)/i);
+      if (dashMatch && dashMatch[1]) {
+        return `https://${dashMatch[1]}.supabase.co`;
+      }
+      // If user pasted https://abcdef.supabase.co/rest/v1/...
+      const projMatch = u.match(/^(https?:\/\/[a-z0-9-]+\.supabase\.co)/i);
+      if (projMatch && projMatch[1]) {
+        return projMatch[1].replace(/^http:\/\//i, 'https://');
+      }
+      return u.replace(/\/+$/, '');
+    }
+
+    function sbHeaders(extra = {}) {
+      const h = {
+        'apikey': cloudConfig.key,
+        'Content-Type': 'application/json',
+        ...extra,
+      };
+      // Legacy JWT anon keys use Authorization: Bearer; newer sb_publishable_ keys use apikey header
+      if (cloudConfig.key && !cloudConfig.key.startsWith('sb_publishable_')) {
+        h['Authorization'] = 'Bearer ' + cloudConfig.key;
+      }
+      return h;
+    }
+
+    let sbClient = null;
+    let sbClientSig = '';
+
+    function getSupabaseClient() {
+      if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+        return null;
+      }
+      const sig = `${cloudConfig.url}::${cloudConfig.key}`;
+      if (sbClient && sbClientSig === sig) return sbClient;
+      sbClient = window.supabase.createClient(cloudConfig.url, cloudConfig.key, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false,
+        },
+      });
+      sbClientSig = sig;
+      return sbClient;
+    }
+
+    async function cloudSyncNow(showSuccessToast = false) {
+      if (!cloudConfig.enabled || !cloudConfig.url || !cloudConfig.key || !cloudConfig.room || cloudBusy) return;
+      if (!cloudConfig.url.startsWith('https://')) {
+        cloudStatus = { state: 'error', message: 'URL должен начинаться с https:// (например https://abcd1234.supabase.co)', lastSync: null };
+        updateCloudUI();
+        return;
+      }
+      if (cloudConfig.key.startsWith('sb_secret_')) {
+        cloudStatus = { state: 'error', message: 'Ты вставила Secret-ключ (sb_secret_...) — он не работает в браузере. Скопируй именно Publishable key (sb_publishable_...) или Legacy anon public (eyJ...).', lastSync: null };
+        updateCloudUI();
+        if (showSuccessToast) showToast('Нужен Publishable или anon ключ', 'error');
+        return;
+      }
+
+      cloudBusy = true;
+      cloudStatus = { ...cloudStatus, state: 'syncing' };
+      updateCloudUI();
+
+      try {
+        const client = getSupabaseClient();
+        let remote = null;
+
+        if (client) {
+          const { data: row, error: readErr } = await client
+            .from('kinopolka_rooms')
+            .select('data, updated_at')
+            .eq('room_id', cloudConfig.room)
+            .maybeSingle();
+
+          if (readErr) {
+            throw new Error(readErr.message || readErr.code || 'Ошибка чтения из Supabase');
+          }
+          remote = row ? row.data : null;
+
+          let changed = false;
+          if (remote) {
+            changed = mergeRemoteData(remote);
+          }
+
+          const payload = {
+            room_id: cloudConfig.room,
+            data: {
+              profiles: state.profiles,
+              profilesUpdatedAt: state.profilesUpdatedAt || 0,
+              items: state.items,
+              deletedIds: state.deletedIds || {},
+            },
+            updated_at: new Date().toISOString(),
+          };
+
+          const { error: writeErr } = await client
+            .from('kinopolka_rooms')
+            .upsert(payload, { onConflict: 'room_id' });
+
+          if (writeErr) {
+            throw new Error(writeErr.message || writeErr.code || 'Ошибка записи в Supabase');
+          }
+
+          saveState(true);
+          if (changed) renderAll();
+        } else {
+          // Fallback to direct REST if CDN script failed to load
+          const endpoint = `${cloudConfig.url}/rest/v1/kinopolka_rooms`;
+          const query = `${endpoint}?room_id=eq.${encodeURIComponent(cloudConfig.room)}&select=data,updated_at`;
+          const res = await fetch(query, { headers: sbHeaders() });
+          if (!res.ok) {
+            const errText = await res.text().catch(() => '');
+            throw new Error(`HTTP ${res.status}: ${errText || 'проверьте URL, ключ и SQL'}`);
+          }
+          const rows = await res.json();
+          remote = rows && rows[0] ? rows[0].data : null;
+
+          let changed = false;
+          if (remote) {
+            changed = mergeRemoteData(remote);
+          }
+
+          const payload = {
+            room_id: cloudConfig.room,
+            data: {
+              profiles: state.profiles,
+              profilesUpdatedAt: state.profilesUpdatedAt || 0,
+              items: state.items,
+              deletedIds: state.deletedIds || {},
+            },
+            updated_at: new Date().toISOString(),
+          };
+
+          const upRes = await fetch(endpoint, {
+            method: 'POST',
+            headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
+            body: JSON.stringify(payload),
+          });
+          if (!upRes.ok) {
+            const errText = await upRes.text().catch(() => '');
+            throw new Error(`Ошибка записи HTTP ${upRes.status}: ${errText}`);
+          }
+
+          saveState(true);
+          if (changed) renderAll();
+        }
+
+        const nowTime = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        cloudStatus = { state: 'online', message: `Синхронизировано в ${nowTime} · комната «${cloudConfig.room}»`, lastSync: Date.now() };
+        updateCloudUI();
+        if (showSuccessToast) showToast('Облако синхронизировано!');
+      } catch (err) {
+        const rawMsg = err && err.message ? String(err.message) : 'неизвестная ошибка';
+        cloudStatus = { state: 'error', message: `Ошибка Supabase: ${rawMsg}`, lastSync: cloudStatus.lastSync };
+        updateCloudUI();
+        if (showSuccessToast) showToast('Ошибка синхронизации с облаком', 'error');
+      } finally {
+        cloudBusy = false;
+      }
+    }
+
+    function scheduleCloudPush() {
+      if (!cloudConfig.enabled) return;
+      if (cloudPushTimer) clearTimeout(cloudPushTimer);
+      cloudPushTimer = setTimeout(() => cloudSyncNow(false), 600);
+    }
+
+    function startCloudPolling() {
+      stopCloudPolling();
+      if (!cloudConfig.enabled) return;
+      cloudPollTimer = setInterval(() => {
+        if (!document.hidden && !cloudBusy) {
+          cloudSyncNow(false);
+        }
+      }, 5000);
+    }
+
+    function stopCloudPolling() {
+      if (cloudPollTimer) {
+        clearInterval(cloudPollTimer);
+        cloudPollTimer = null;
+      }
+    }
+
+    // Track profile edit timestamp
+    document.getElementById('btnSaveProfiles').addEventListener('click', () => {
+      state.profilesUpdatedAt = Date.now();
+      saveState();
+    });
+
+    document.getElementById('btnCopySql').addEventListener('click', () => {
+      copyTextFallback(SUPABASE_SQL).then(() => {
+        showToast('SQL скопирован — вставьте в Supabase SQL Editor');
+      });
+    });
+
+    document.getElementById('btnCloudConnect').addEventListener('click', () => {
+      const rawUrl = document.getElementById('sbUrl').value.trim();
+      const url = normalizeSupabaseUrl(rawUrl);
+      if (url && url !== rawUrl) {
+        document.getElementById('sbUrl').value = url;
+      }
+      const key = document.getElementById('sbKey').value.trim();
+      const room = document.getElementById('sbRoom').value.trim();
+      if (!url || !key || !room) {
+        showToast('Заполните URL, ключ и код комнаты', 'error');
+        return;
+      }
+      cloudConfig = { url, key, room, enabled: true };
+      saveCloudConfig();
+      startCloudPolling();
+      cloudSyncNow(true);
+    });
+
+    document.getElementById('btnCloudSyncNow').addEventListener('click', () => cloudSyncNow(true));
+
+    document.getElementById('btnCopyInvite').addEventListener('click', () => {
+      if (!cloudConfig.enabled) return;
+      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify({
+        url: cloudConfig.url,
+        key: cloudConfig.key,
+        room: cloudConfig.room,
+      }))));
+      const link = `${location.origin}${location.pathname}#sync=${encoded}`;
+      copyTextFallback(link).then(() => {
+        showToast('Ссылка-приглашение скопирована!');
+      });
+    });
+
+    document.getElementById('btnCloudDisconnect').addEventListener('click', () => {
+      stopCloudPolling();
+      cloudConfig.enabled = false;
+      saveCloudConfig();
+      cloudStatus = { state: 'offline', message: 'Отключено — изменения сохраняются только локально.', lastSync: null };
+      updateCloudUI();
+      showToast('Облако отключено');
+    });
+
+    // Initial render
+    applyInviteHash();
+    renderAll();
+    updateCloudUI();
+    if (cloudConfig.enabled) {
+      startCloudPolling();
+      cloudSyncNow(false);
+    }
+  </script>
+</body>
+</html>
