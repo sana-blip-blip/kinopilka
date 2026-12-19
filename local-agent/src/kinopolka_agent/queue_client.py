@@ -31,7 +31,7 @@ class SupabaseQueueClient:
         if (
             len(base) > 300
             or parsed.scheme != "https"
-            or not re.fullmatch(r"[a-z0-9-]+\\.supabase\\.co", host)
+            or not re.fullmatch(r"[a-z0-9-]+\.supabase\.co", host)
             or parsed.username or parsed.password or parsed.port
             or parsed.path or parsed.query or parsed.fragment
         ):
