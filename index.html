@@ -480,7 +480,7 @@
           <div class="grid grid-cols-1 gap-2">
             <input id="sbUrl" type="url" placeholder="Project URL (https://код.supabase.co или ссылка на проект)" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-emerald-200 dark:border-emerald-900/60 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/40" />
             <input id="sbKey" type="password" placeholder="Ключ (anon public eyJ... или sb_publishable_...)" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-emerald-200 dark:border-emerald-900/60 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/40" />
-            <input id="sbRoom" type="text" placeholder="Общий код комнаты (например, anya-dima)" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-emerald-200 dark:border-emerald-900/60 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/40" />
+            <input id="sbRoom" type="text" maxlength="24" pattern="[A-Za-z0-9_-]{2,24}" placeholder="Код комнаты (например, anya-dima)" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-emerald-200 dark:border-emerald-900/60 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/40" />
           </div>
 
           <p id="cloudStatusMsg" class="hidden text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-white/80 dark:bg-zinc-900/80 border border-stone-200 dark:border-zinc-700"></p>
@@ -859,16 +859,17 @@
         if (!raw) return defaultState();
         const parsed = JSON.parse(raw);
         if (!parsed || !Array.isArray(parsed.items)) return defaultState();
+        const categories = sanitizeCategories(parsed.categories);
         return {
           ...defaultState(),
           ...parsed,
           profiles: {
-            A: { name: parsed.profiles?.A?.name || 'Я', emoji: parsed.profiles?.A?.emoji || '💖' },
-            B: { name: parsed.profiles?.B?.name || 'Парень', emoji: parsed.profiles?.B?.emoji || '💙' },
+            A: sanitizeProfile(parsed.profiles && parsed.profiles.A, 'Я', '💖'),
+            B: sanitizeProfile(parsed.profiles && parsed.profiles.B, 'Парень', '💙'),
           },
-          categories: (parsed.categories && typeof parsed.categories === 'object' && Object.keys(parsed.categories).length > 0)
-            ? parsed.categories
-            : cloneDefaultCategories(),
+          categories,
+          items: parsed.items.slice(0, 5000).map(item => sanitizeItem(item, categories)).filter(Boolean),
+          deletedIds: sanitizeDeletedIds(parsed.deletedIds),
         };
       } catch (e) {
         return defaultState();
@@ -893,6 +894,96 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+    }
+
+    function cleanText(value, maxLength) {
+      return Array.from(String(value == null ? '' : value))
+        .filter(ch => { const n = ch.charCodeAt(0); return n >= 32 && n !== 127; })
+        .join('').trim().slice(0, maxLength);
+    }
+
+    function safePoster(value) {
+      const raw = String(value == null ? '' : value).trim();
+      if (!raw || raw.length > 2500000) return '';
+      if (raw.startsWith('data:image/')) {
+        const comma = raw.indexOf(',');
+        if (comma < 0) return '';
+        const mime = raw.slice(0, comma).toLowerCase();
+        const payload = raw.slice(comma + 1);
+        return ['data:image/png;base64', 'data:image/jpeg;base64', 'data:image/webp;base64'].includes(mime)
+          && /^[a-z0-9+/=]+$/i.test(payload) ? raw : '';
+      }
+      try {
+        const url = new URL(raw);
+        return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
+      } catch { return ''; }
+    }
+
+    function sanitizeProfile(profile, fallbackName, fallbackEmoji) {
+      const value = profile && typeof profile === 'object' && !Array.isArray(profile) ? profile : {};
+      return {
+        name: cleanText(value.name || fallbackName, 24) || fallbackName,
+        emoji: cleanText(value.emoji || fallbackEmoji, 4) || fallbackEmoji,
+      };
+    }
+
+    function sanitizeCategories(raw) {
+      const result = cloneDefaultCategories();
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return result;
+      const badges = new Set([...Object.values(DEFAULT_CATEGORIES).map(x => x.badge), ...CUSTOM_CAT_STYLES.map(x => x.badge)]);
+      const bars = new Set([...Object.values(DEFAULT_CATEGORIES).map(x => x.bar), ...CUSTOM_CAT_STYLES.map(x => x.bar)]);
+      for (const [key, value] of Object.entries(raw).slice(0, 40)) {
+        if (!/^[a-z0-9_-]{1,48}$/i.test(key) || ['__proto__', 'prototype', 'constructor'].includes(key)) continue;
+        if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+        const style = CUSTOM_CAT_STYLES[Object.keys(result).length % CUSTOM_CAT_STYLES.length];
+        const fallback = result[key] || { label: 'Другое', plural: 'Другое', emoji: '🏷️', badge: style.badge, bar: style.bar };
+        result[key] = {
+          label: cleanText(value.label || fallback.label, 28) || fallback.label,
+          plural: cleanText(value.plural || value.label || fallback.plural, 28) || fallback.plural,
+          emoji: cleanText(value.emoji || fallback.emoji, 4) || fallback.emoji,
+          badge: badges.has(value.badge) ? value.badge : fallback.badge,
+          bar: bars.has(value.bar) ? value.bar : fallback.bar,
+          custom: value.custom === true,
+        };
+      }
+      return result;
+    }
+
+    function sanitizeItem(value, categories) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+      const id = String(value.id == null ? '' : value.id);
+      const title = cleanText(value.title, 160);
+      if (!/^[a-z0-9_-]{1,100}$/i.test(id) || !title) return null;
+      const categoryKey = String(value.category == null ? '' : value.category);
+      const category = Object.prototype.hasOwnProperty.call(categories, categoryKey) ? categoryKey : 'movie';
+      const status = Object.prototype.hasOwnProperty.call(STATUSES, value.status) ? value.status : 'planned';
+      const score = n => Number.isInteger(n) && n >= 1 && n <= 10 ? n : null;
+      const count = n => Number.isInteger(n) && n >= 0 && n <= 10000 ? n : null;
+      const updatedAt = Number.isFinite(Number(value.updatedAt)) && Number(value.updatedAt) >= 0 ? Number(value.updatedAt) : Date.now();
+      return {
+        id, title, category, status,
+        duration: cleanText(value.duration, 60),
+        epCurrent: count(value.epCurrent),
+        epTotal: count(value.epTotal),
+        ratingA: score(value.ratingA),
+        ratingB: score(value.ratingB),
+        commentA: cleanText(value.commentA, 500),
+        commentB: cleanText(value.commentB, 500),
+        poster: safePoster(value.poster),
+        description: cleanText(value.description, 1200),
+        note: cleanText(value.note, 300),
+        updatedAt,
+      };
+    }
+
+    function sanitizeDeletedIds(raw) {
+      const result = {};
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return result;
+      for (const [id, timestamp] of Object.entries(raw).slice(0, 10000)) {
+        const value = Number(timestamp);
+        if (/^[a-z0-9_-]{1,100}$/i.test(id) && Number.isFinite(value) && value >= 0) result[id] = value;
+      }
+      return result;
     }
 
     function parseDurationMinutes(str) {
@@ -1205,10 +1296,10 @@
                       <tr class="hover:bg-stone-50/80 dark:hover:bg-zinc-800/40 transition">
                         <td class="py-3 px-4 font-semibold text-stone-900 dark:text-zinc-100">
                           <div class="flex items-center gap-3">
-                            ${item.poster ? `<img src="${escapeHtml(item.poster)}" alt="" loading="lazy" onerror="this.style.display='none'" class="w-11 h-16 rounded-lg object-cover shrink-0 border border-stone-200 dark:border-zinc-700 shadow-sm cursor-pointer" data-action="edit" data-id="${item.id}" />` : ''}
+                            ${item.poster ? `<img src="${escapeHtml(item.poster)}" alt="" loading="lazy" onerror="this.style.display='none'" class="w-11 h-16 rounded-lg object-cover shrink-0 border border-stone-200 dark:border-zinc-700 shadow-sm cursor-pointer" data-action="edit" data-id="${escapeHtml(item.id)}" />` : ''}
                             <div class="min-w-0">
                               <div class="flex flex-wrap items-center gap-2">
-                                <span class="cursor-pointer hover:text-violet-600 dark:hover:text-violet-400" data-action="edit" data-id="${item.id}">${escapeHtml(item.title)}</span>
+                                <span class="cursor-pointer hover:text-violet-600 dark:hover:text-violet-400" data-action="edit" data-id="${escapeHtml(item.id)}">${escapeHtml(item.title)}</span>
                                 ${item.note ? `<span class="text-[10px] font-normal px-2 py-0.5 rounded-full bg-stone-100 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400">${escapeHtml(item.note)}</span>` : ''}
                               </div>
                               ${item.description ? `<p class="text-[11px] font-normal text-stone-500 dark:text-zinc-400 mt-0.5 line-clamp-1 max-w-xs">${escapeHtml(item.description)}</p>` : ''}
@@ -1216,23 +1307,23 @@
                           </div>
                         </td>
                         <td class="py-3 px-3 whitespace-nowrap">
-                          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium ${cat.badge}">${cat.emoji} ${cat.label}</span>
+                          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium ${escapeHtml(cat.badge)}">${escapeHtml(cat.emoji)} ${escapeHtml(cat.label)}</span>
                         </td>
                         <td class="py-3 px-3 whitespace-nowrap">
-                          <button data-action="toggle-status" data-id="${item.id}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium hover:opacity-80 transition ${st.badge}" title="Нажмите, чтобы переключить статус">${st.emoji} ${st.label}</button>
+                          <button data-action="toggle-status" data-id="${escapeHtml(item.id)}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium hover:opacity-80 transition ${st.badge}" title="Нажмите, чтобы переключить статус">${st.emoji} ${st.label}</button>
                         </td>
                         <td class="py-3 px-3 text-stone-500 dark:text-zinc-400 whitespace-nowrap">${escapeHtml(item.duration || '—')}</td>
                         <td class="py-3 px-3 text-center">
-                          <button data-action="quick-rate" data-id="${item.id}" data-who="A" class="px-2 py-1 rounded-lg font-bold ${item.ratingA != null ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300' : 'text-stone-300 dark:text-zinc-600 hover:bg-stone-100 dark:hover:bg-zinc-800'} transition">${formatScore(item.ratingA)}</button>
+                          <button data-action="quick-rate" data-id="${escapeHtml(item.id)}" data-who="A" class="px-2 py-1 rounded-lg font-bold ${item.ratingA != null ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300' : 'text-stone-300 dark:text-zinc-600 hover:bg-stone-100 dark:hover:bg-zinc-800'} transition">${formatScore(item.ratingA)}</button>
                         </td>
                         <td class="py-3 px-3 text-center">
-                          <button data-action="quick-rate" data-id="${item.id}" data-who="B" class="px-2 py-1 rounded-lg font-bold ${item.ratingB != null ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300' : 'text-stone-300 dark:text-zinc-600 hover:bg-stone-100 dark:hover:bg-zinc-800'} transition">${formatScore(item.ratingB)}</button>
+                          <button data-action="quick-rate" data-id="${escapeHtml(item.id)}" data-who="B" class="px-2 py-1 rounded-lg font-bold ${item.ratingB != null ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300' : 'text-stone-300 dark:text-zinc-600 hover:bg-stone-100 dark:hover:bg-zinc-800'} transition">${formatScore(item.ratingB)}</button>
                         </td>
                         <td class="py-3 px-3 text-center font-extrabold">
                           ${avg != null ? `<span class="inline-flex items-center gap-1">${formatScore(avg)}${diff != null && diff >= 3 ? '<span title="Большое расхождение во вкусах!" class="text-rose-500">⚡</span>' : ''}</span>` : '<span class="text-stone-300 dark:text-zinc-600">—</span>'}
                         </td>
                         <td class="py-3 px-4 text-right whitespace-nowrap">
-                          <button data-action="edit" data-id="${item.id}" class="p-1.5 rounded-lg text-stone-400 hover:text-stone-800 dark:hover:text-zinc-100 hover:bg-stone-100 dark:hover:bg-zinc-800 transition" title="Редактировать">
+                          <button data-action="edit" data-id="${escapeHtml(item.id)}" class="p-1.5 rounded-lg text-stone-400 hover:text-stone-800 dark:hover:text-zinc-100 hover:bg-stone-100 dark:hover:bg-zinc-800 transition" title="Редактировать">
                             <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
                           </button>
                         </td>
@@ -1259,23 +1350,23 @@
                 <article class="card-hover bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 rounded-xl overflow-hidden flex flex-col shadow-sm">
                   <div class="relative w-full aspect-[2/3] ${item.poster ? 'bg-stone-900/5 dark:bg-zinc-950' : 'bg-gradient-to-br from-stone-100 via-stone-50 to-violet-50/60 dark:from-zinc-800/80 dark:via-zinc-900 dark:to-violet-950/30'} overflow-hidden group">
                     ${item.poster ? `
-                      <img src="${escapeHtml(item.poster)}" alt="${escapeHtml(item.title)}" loading="lazy" data-action="zoom-poster" data-id="${item.id}" onerror="this.style.display='none'" class="w-full h-full object-cover cursor-zoom-in transition-transform duration-300 group-hover:scale-[1.03]" />
+                      <img src="${escapeHtml(item.poster)}" alt="${escapeHtml(item.title)}" loading="lazy" data-action="zoom-poster" data-id="${escapeHtml(item.id)}" onerror="this.style.display='none'" class="w-full h-full object-cover cursor-zoom-in transition-transform duration-300 group-hover:scale-[1.03]" />
                     ` : `
-                      <button data-action="edit-poster" data-id="${item.id}" class="w-full h-full flex flex-col items-center justify-center gap-1 text-stone-400 dark:text-zinc-500 hover:text-violet-600 transition">
-                        <span class="text-2xl">${cat.emoji}</span>
+                      <button data-action="edit-poster" data-id="${escapeHtml(item.id)}" class="w-full h-full flex flex-col items-center justify-center gap-1 text-stone-400 dark:text-zinc-500 hover:text-violet-600 transition">
+                        <span class="text-2xl">${escapeHtml(cat.emoji)}</span>
                         <span class="text-[10px] font-semibold">+ постер</span>
                       </button>
                     `}
-                    <button data-action="toggle-status" data-id="${item.id}" class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full border text-[10px] font-medium shadow-sm backdrop-blur-sm ${st.badge}" title="${st.label}">
+                    <button data-action="toggle-status" data-id="${escapeHtml(item.id)}" class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full border text-[10px] font-medium shadow-sm backdrop-blur-sm ${st.badge}" title="${st.label}">
                       ${st.emoji}
                     </button>
                     ${avg != null ? `
                       <span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-lg bg-stone-900/85 text-white text-[10px] font-extrabold backdrop-blur-sm">★ ${formatScore(avg)}</span>
                     ` : ''}
                   </div>
-                  <div data-action="edit" data-id="${item.id}" class="p-2 cursor-pointer flex-1 flex flex-col justify-between gap-1">
+                  <div data-action="edit" data-id="${escapeHtml(item.id)}" class="p-2 cursor-pointer flex-1 flex flex-col justify-between gap-1">
                     <h3 class="text-xs font-bold leading-snug line-clamp-2 hover:text-violet-600 dark:hover:text-violet-400 transition">${escapeHtml(item.title)}</h3>
-                    <span class="text-[10px] text-stone-400 dark:text-zinc-500 truncate">${cat.emoji} ${cat.label}</span>
+                    <span class="text-[10px] text-stone-400 dark:text-zinc-500 truncate">${escapeHtml(cat.emoji)} ${escapeHtml(cat.label)}</span>
                   </div>
                 </article>
               `;
@@ -1297,32 +1388,32 @@
                 <article class="card-hover bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 rounded-2xl p-2.5 flex items-stretch gap-3 shadow-sm">
                   <div class="relative w-16 sm:w-[70px] aspect-[2/3] rounded-xl overflow-hidden shrink-0 ${item.poster ? 'bg-stone-100 dark:bg-zinc-800' : 'bg-gradient-to-br from-stone-100 to-violet-50/70 dark:from-zinc-800 dark:to-violet-950/30'} border border-stone-200/70 dark:border-zinc-700/60">
                     ${item.poster ? `
-                      <img src="${escapeHtml(item.poster)}" alt="${escapeHtml(item.title)}" loading="lazy" data-action="zoom-poster" data-id="${item.id}" onerror="this.style.display='none'" class="w-full h-full object-cover cursor-zoom-in" />
+                      <img src="${escapeHtml(item.poster)}" alt="${escapeHtml(item.title)}" loading="lazy" data-action="zoom-poster" data-id="${escapeHtml(item.id)}" onerror="this.style.display='none'" class="w-full h-full object-cover cursor-zoom-in" />
                     ` : `
-                      <button data-action="edit-poster" data-id="${item.id}" class="w-full h-full flex items-center justify-center text-lg hover:scale-110 transition" title="Добавить постер">${cat.emoji}</button>
+                      <button data-action="edit-poster" data-id="${escapeHtml(item.id)}" class="w-full h-full flex items-center justify-center text-lg hover:scale-110 transition" title="Добавить постер">${escapeHtml(cat.emoji)}</button>
                     `}
                   </div>
                   <div class="min-w-0 flex-1 flex flex-col justify-between gap-1.5 py-0.5">
                     <div class="space-y-1">
                       <div class="flex items-start justify-between gap-1.5">
-                        <h3 data-action="edit" data-id="${item.id}" class="text-xs sm:text-[13px] font-bold leading-snug line-clamp-2 cursor-pointer hover:text-violet-600 dark:hover:text-violet-400 transition">${escapeHtml(item.title)}</h3>
-                        <button data-action="edit" data-id="${item.id}" class="p-1 rounded-lg text-stone-400 hover:text-stone-800 dark:hover:text-zinc-100 hover:bg-stone-100 dark:hover:bg-zinc-800 shrink-0" title="Редактировать">
+                        <h3 data-action="edit" data-id="${escapeHtml(item.id)}" class="text-xs sm:text-[13px] font-bold leading-snug line-clamp-2 cursor-pointer hover:text-violet-600 dark:hover:text-violet-400 transition">${escapeHtml(item.title)}</h3>
+                        <button data-action="edit" data-id="${escapeHtml(item.id)}" class="p-1 rounded-lg text-stone-400 hover:text-stone-800 dark:hover:text-zinc-100 hover:bg-stone-100 dark:hover:bg-zinc-800 shrink-0" title="Редактировать">
                           <i data-lucide="pencil" class="w-3 h-3"></i>
                         </button>
                       </div>
                       <div class="flex flex-wrap items-center gap-1">
-                        <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full border text-[10px] font-semibold ${cat.badge}">${cat.emoji} ${cat.label}</span>
-                        <button data-action="toggle-status" data-id="${item.id}" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full border text-[10px] font-medium hover:opacity-80 ${st.badge}">${st.emoji} ${st.short}</button>
+                        <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full border text-[10px] font-semibold ${escapeHtml(cat.badge)}">${escapeHtml(cat.emoji)} ${escapeHtml(cat.label)}</span>
+                        <button data-action="toggle-status" data-id="${escapeHtml(item.id)}" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full border text-[10px] font-medium hover:opacity-80 ${st.badge}">${st.emoji} ${st.short}</button>
                       </div>
                       ${item.description
-                        ? `<p data-action="edit-desc" data-id="${item.id}" class="text-[11px] text-stone-500 dark:text-zinc-400 line-clamp-2 cursor-pointer leading-snug">${escapeHtml(item.description)}</p>`
-                        : `<p data-action="edit-desc" data-id="${item.id}" class="text-[10px] italic text-stone-400 dark:text-zinc-500 cursor-pointer hover:text-violet-500">+ Описание...</p>`
+                        ? `<p data-action="edit-desc" data-id="${escapeHtml(item.id)}" class="text-[11px] text-stone-500 dark:text-zinc-400 line-clamp-2 cursor-pointer leading-snug">${escapeHtml(item.description)}</p>`
+                        : `<p data-action="edit-desc" data-id="${escapeHtml(item.id)}" class="text-[10px] italic text-stone-400 dark:text-zinc-500 cursor-pointer hover:text-violet-500">+ Описание...</p>`
                       }
                     </div>
                     <div class="flex items-center justify-between gap-1 pt-1 border-t border-stone-100 dark:border-zinc-800">
                       <div class="flex items-center gap-1 text-[10px] font-bold">
-                        <button data-action="quick-rate" data-id="${item.id}" data-who="A" class="px-1.5 py-0.5 rounded-md ${item.ratingA != null ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300' : 'text-stone-400'}">${escapeHtml(pA.emoji)} ${formatScore(item.ratingA)}</button>
-                        <button data-action="quick-rate" data-id="${item.id}" data-who="B" class="px-1.5 py-0.5 rounded-md ${item.ratingB != null ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300' : 'text-stone-400'}">${escapeHtml(pB.emoji)} ${formatScore(item.ratingB)}</button>
+                        <button data-action="quick-rate" data-id="${escapeHtml(item.id)}" data-who="A" class="px-1.5 py-0.5 rounded-md ${item.ratingA != null ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300' : 'text-stone-400'}">${escapeHtml(pA.emoji)} ${formatScore(item.ratingA)}</button>
+                        <button data-action="quick-rate" data-id="${escapeHtml(item.id)}" data-who="B" class="px-1.5 py-0.5 rounded-md ${item.ratingB != null ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300' : 'text-stone-400'}">${escapeHtml(pB.emoji)} ${formatScore(item.ratingB)}</button>
                       </div>
                       ${avg != null ? `<span class="px-1.5 py-0.5 rounded-md bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[10px] font-extrabold">★ ${formatScore(avg)}</span>` : ''}
                     </div>
@@ -1355,12 +1446,12 @@
                   <!-- Full-bleed dominant poster -->
                   <div class="relative w-full ${item.poster ? 'aspect-[2/3] bg-stone-900/5 dark:bg-zinc-950' : 'h-36 bg-gradient-to-br from-stone-100 via-stone-50 to-violet-50/60 dark:from-zinc-800/80 dark:via-zinc-900 dark:to-violet-950/30'} overflow-hidden group">
                     ${item.poster ? `
-                      <img src="${escapeHtml(item.poster)}" alt="${escapeHtml(item.title)}" loading="lazy" data-action="zoom-poster" data-id="${item.id}" onerror="this.style.display='none'" class="w-full h-full object-cover cursor-zoom-in transition-transform duration-300 group-hover:scale-[1.02]" />
-                      <button data-action="zoom-poster" data-id="${item.id}" class="absolute bottom-2.5 right-2.5 p-2 rounded-xl bg-black/55 hover:bg-black/75 text-white backdrop-blur-sm opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition" title="Открыть постер крупно">
+                      <img src="${escapeHtml(item.poster)}" alt="${escapeHtml(item.title)}" loading="lazy" data-action="zoom-poster" data-id="${escapeHtml(item.id)}" onerror="this.style.display='none'" class="w-full h-full object-cover cursor-zoom-in transition-transform duration-300 group-hover:scale-[1.02]" />
+                      <button data-action="zoom-poster" data-id="${escapeHtml(item.id)}" class="absolute bottom-2.5 right-2.5 p-2 rounded-xl bg-black/55 hover:bg-black/75 text-white backdrop-blur-sm opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition" title="Открыть постер крупно">
                         <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
                       </button>
                     ` : `
-                      <button data-action="edit-poster" data-id="${item.id}" class="w-full h-full flex flex-col items-center justify-center gap-1.5 text-stone-400 dark:text-zinc-500 hover:text-violet-600 dark:hover:text-violet-400 transition">
+                      <button data-action="edit-poster" data-id="${escapeHtml(item.id)}" class="w-full h-full flex flex-col items-center justify-center gap-1.5 text-stone-400 dark:text-zinc-500 hover:text-violet-600 dark:hover:text-violet-400 transition">
                         <i data-lucide="image-plus" class="w-6 h-6"></i>
                         <span class="text-[11px] font-semibold">Добавить постер</span>
                       </button>
@@ -1369,14 +1460,14 @@
                     <!-- Overlay badges & edit button -->
                     <div class="absolute top-2.5 left-2.5 right-2.5 flex items-start justify-between gap-2 pointer-events-none">
                       <div class="flex flex-wrap items-center gap-1.5 pointer-events-auto">
-                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold shadow-sm backdrop-blur-sm ${cat.badge}">
-                          ${cat.emoji} ${cat.label}
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold shadow-sm backdrop-blur-sm ${escapeHtml(cat.badge)}">
+                          ${escapeHtml(cat.emoji)} ${escapeHtml(cat.label)}
                         </span>
-                        <button data-action="toggle-status" data-id="${item.id}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium shadow-sm backdrop-blur-sm hover:opacity-90 transition ${st.badge}" title="Переключить статус">
+                        <button data-action="toggle-status" data-id="${escapeHtml(item.id)}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium shadow-sm backdrop-blur-sm hover:opacity-90 transition ${st.badge}" title="Переключить статус">
                           ${st.emoji} ${st.short}
                         </button>
                       </div>
-                      <button data-action="edit" data-id="${item.id}" class="pointer-events-auto p-1.5 rounded-xl bg-white/90 dark:bg-zinc-900/85 text-stone-600 dark:text-zinc-200 hover:text-violet-600 dark:hover:text-violet-400 shadow-sm backdrop-blur-sm border border-stone-200/70 dark:border-zinc-700/70 transition shrink-0" title="Редактировать">
+                      <button data-action="edit" data-id="${escapeHtml(item.id)}" class="pointer-events-auto p-1.5 rounded-xl bg-white/90 dark:bg-zinc-900/85 text-stone-600 dark:text-zinc-200 hover:text-violet-600 dark:hover:text-violet-400 shadow-sm backdrop-blur-sm border border-stone-200/70 dark:border-zinc-700/70 transition shrink-0" title="Редактировать">
                         <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
                       </button>
                     </div>
@@ -1385,7 +1476,7 @@
                   <!-- Card body -->
                   <div class="p-4 space-y-2.5">
                     <div>
-                      <h3 data-action="edit" data-id="${item.id}" class="text-base font-extrabold leading-snug cursor-pointer hover:text-violet-600 dark:hover:text-violet-400 transition">${escapeHtml(item.title)}</h3>
+                      <h3 data-action="edit" data-id="${escapeHtml(item.id)}" class="text-base font-extrabold leading-snug cursor-pointer hover:text-violet-600 dark:hover:text-violet-400 transition">${escapeHtml(item.title)}</h3>
                       ${(item.duration || item.note) ? `
                         <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1 text-[11px] text-stone-500 dark:text-zinc-400">
                           ${item.duration ? `<span class="inline-flex items-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i>${escapeHtml(item.duration)}</span>` : ''}
@@ -1395,7 +1486,7 @@
                     </div>
 
                     <!-- Description block (always visible in every card) -->
-                    <div data-action="edit-desc" data-id="${item.id}" class="cursor-pointer rounded-xl bg-stone-50/90 dark:bg-zinc-800/55 border border-stone-200/70 dark:border-zinc-700/60 p-2.5 hover:border-violet-300 dark:hover:border-violet-700 transition">
+                    <div data-action="edit-desc" data-id="${escapeHtml(item.id)}" class="cursor-pointer rounded-xl bg-stone-50/90 dark:bg-zinc-800/55 border border-stone-200/70 dark:border-zinc-700/60 p-2.5 hover:border-violet-300 dark:hover:border-violet-700 transition">
                       <div class="text-[10px] font-bold uppercase tracking-wider text-stone-400 dark:text-zinc-500 mb-0.5">Описание</div>
                       ${item.description
                         ? `<p class="text-xs text-stone-700 dark:text-zinc-200 leading-relaxed line-clamp-3">${escapeHtml(item.description)}</p>`
@@ -1407,7 +1498,7 @@
                       <div class="space-y-1 pt-0.5">
                         <div class="flex items-center justify-between text-[11px]">
                           <span class="text-stone-500 dark:text-zinc-400">Прогресс: <strong>${item.epCurrent || 0} / ${item.epTotal}</strong></span>
-                          <button data-action="inc-ep" data-id="${item.id}" class="px-2 py-0.5 rounded-md bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-300 font-semibold hover:bg-violet-100 dark:hover:bg-violet-900/50 transition">+1 серия</button>
+                          <button data-action="inc-ep" data-id="${escapeHtml(item.id)}" class="px-2 py-0.5 rounded-md bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-300 font-semibold hover:bg-violet-100 dark:hover:bg-violet-900/50 transition">+1 серия</button>
                         </div>
                         <div class="h-1.5 rounded-full bg-stone-100 dark:bg-zinc-800 overflow-hidden">
                           <div class="h-full rounded-full bg-violet-500 transition-all duration-300" style="width:${pct}%"></div>
@@ -1427,7 +1518,7 @@
                 <!-- Ratings Footer -->
                 <div class="px-4 py-3 border-t border-stone-100 dark:border-zinc-800 flex items-center justify-between gap-2">
                   <div class="flex items-center gap-1.5">
-                    <button data-action="quick-rate" data-id="${item.id}" data-who="A" class="px-2.5 py-1 rounded-xl border text-xs font-bold flex items-center gap-1 transition ${
+                    <button data-action="quick-rate" data-id="${escapeHtml(item.id)}" data-who="A" class="px-2.5 py-1 rounded-xl border text-xs font-bold flex items-center gap-1 transition ${
                       item.ratingA != null
                         ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300'
                         : 'bg-stone-50 dark:bg-zinc-800/70 border-stone-200/80 dark:border-zinc-700 text-stone-400 hover:border-rose-300 hover:text-rose-600'
@@ -1435,7 +1526,7 @@
                       <span>${escapeHtml(pA.emoji)}</span>
                       <span>${item.ratingA != null ? formatScore(item.ratingA) : '—'}</span>
                     </button>
-                    <button data-action="quick-rate" data-id="${item.id}" data-who="B" class="px-2.5 py-1 rounded-xl border text-xs font-bold flex items-center gap-1 transition ${
+                    <button data-action="quick-rate" data-id="${escapeHtml(item.id)}" data-who="B" class="px-2.5 py-1 rounded-xl border text-xs font-bold flex items-center gap-1 transition ${
                       item.ratingB != null
                         ? 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-900/60 text-indigo-700 dark:text-indigo-300'
                         : 'bg-stone-50 dark:bg-zinc-800/70 border-stone-200/80 dark:border-zinc-700 text-stone-400 hover:border-indigo-300 hover:text-indigo-600'
@@ -1453,7 +1544,7 @@
                         ★ ${formatScore(avg)}
                       </span>
                     ` : `
-                      <button data-action="edit" data-id="${item.id}" class="text-[11px] font-semibold text-stone-400 hover:text-violet-600 dark:hover:text-violet-400 transition">Оценить</button>
+                      <button data-action="edit" data-id="${escapeHtml(item.id)}" class="text-[11px] font-semibold text-stone-400 hover:text-violet-600 dark:hover:text-violet-400 transition">Оценить</button>
                     `}
                   </div>
                 </div>
@@ -1689,21 +1780,20 @@
       }
       let added = 0;
       let updated = 0;
+      const categories = payload.categories && typeof payload.categories === 'object' && !Array.isArray(payload.categories)
+        ? sanitizeCategories({ ...getCategories(), ...payload.categories }) : sanitizeCategories(getCategories());
+      state.categories = categories;
       const byId = new Map(state.items.map(it => [it.id, it]));
 
-      for (const incoming of payload.items) {
-        if (!incoming || !incoming.id || !incoming.title) continue;
+      for (const rawItem of payload.items.slice(0, 5000)) {
+        const incoming = sanitizeItem(rawItem, categories);
+        if (!incoming) continue;
         const existing = byId.get(incoming.id);
         if (!existing) {
           byId.set(incoming.id, incoming);
           added++;
         } else if ((incoming.updatedAt || 0) > (existing.updatedAt || 0)) {
-          byId.set(incoming.id, {
-            ...existing,
-            ...incoming,
-            ratingA: incoming.ratingA ?? existing.ratingA,
-            ratingB: incoming.ratingB ?? existing.ratingB,
-          });
+          byId.set(incoming.id, { ...existing, ...incoming, ratingA: incoming.ratingA == null ? existing.ratingA : incoming.ratingA, ratingB: incoming.ratingB == null ? existing.ratingB : incoming.ratingB });
           updated++;
         }
       }
@@ -1711,17 +1801,11 @@
       state.items = Array.from(byId.values());
       if (payload.profiles) {
         state.profiles = {
-          A: { name: payload.profiles.A?.name || state.profiles.A.name, emoji: payload.profiles.A?.emoji || state.profiles.A.emoji },
-          B: { name: payload.profiles.B?.name || state.profiles.B.name, emoji: payload.profiles.B?.emoji || state.profiles.B.emoji },
+          A: sanitizeProfile(payload.profiles.A, state.profiles.A.name, state.profiles.A.emoji),
+          B: sanitizeProfile(payload.profiles.B, state.profiles.B.name, state.profiles.B.emoji),
         };
       }
-      if (payload.categories && typeof payload.categories === 'object') {
-        state.categories = {
-          ...getCategories(),
-          ...payload.categories,
-        };
-        state.categoriesUpdatedAt = Math.max(state.categoriesUpdatedAt || 0, payload.categoriesUpdatedAt || 0);
-      }
+      if (payload.categories) state.categoriesUpdatedAt = Math.max(state.categoriesUpdatedAt || 0, Number(payload.categoriesUpdatedAt) || 0);
 
       saveState();
       renderAll();
@@ -1949,7 +2033,7 @@
       const wrap = document.getElementById('fPosterPreviewWrap');
       const img = document.getElementById('fPosterPreview');
       if (!wrap || !img) return;
-      const clean = String(src || '').trim();
+      const clean = safePoster(src);
       if (clean) {
         img.src = clean;
         wrap.classList.remove('hidden');
@@ -2025,8 +2109,14 @@
     document.getElementById('itemForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const id = document.getElementById('editItemId').value;
-      const title = document.getElementById('fTitle').value.trim();
+      const title = cleanText(document.getElementById('fTitle').value, 160);
       if (!title) return;
+      const posterRaw = document.getElementById('fPoster').value.trim();
+      const poster = safePoster(posterRaw);
+      if (posterRaw && !poster) {
+        showToast('Постер должен быть HTTPS-ссылкой или изображением', 'error');
+        return;
+      }
 
       const epCurRaw = document.getElementById('fEpCurrent').value;
       const epTotRaw = document.getElementById('fEpTotal').value;
@@ -2035,16 +2125,16 @@
         title,
         category: document.getElementById('fCategory').value,
         status: document.getElementById('fStatus').value,
-        duration: document.getElementById('fDuration').value.trim(),
-        epCurrent: epCurRaw !== '' ? parseInt(epCurRaw, 10) : null,
-        epTotal: epTotRaw !== '' ? parseInt(epTotRaw, 10) : null,
+        duration: cleanText(document.getElementById('fDuration').value, 60),
+        epCurrent: epCurRaw !== '' ? Math.max(0, Math.min(10000, parseInt(epCurRaw, 10) || 0)) : null,
+        epTotal: epTotRaw !== '' ? Math.max(0, Math.min(10000, parseInt(epTotRaw, 10) || 0)) : null,
         ratingA: ui.tempRatingA,
         ratingB: ui.tempRatingB,
-        commentA: document.getElementById('fCommentA').value.trim(),
-        commentB: document.getElementById('fCommentB').value.trim(),
-        poster: document.getElementById('fPoster').value.trim(),
-        description: document.getElementById('fDescription').value.trim(),
-        note: document.getElementById('fNote').value.trim(),
+        commentA: cleanText(document.getElementById('fCommentA').value, 500),
+        commentB: cleanText(document.getElementById('fCommentB').value, 500),
+        poster,
+        description: cleanText(document.getElementById('fDescription').value, 1200),
+        note: cleanText(document.getElementById('fNote').value, 300),
         updatedAt: Date.now(),
       };
 
@@ -2122,7 +2212,7 @@
         box.innerHTML = `
           <div class="slot-tick space-y-2 flex flex-col items-center">
             ${pick.poster ? `<img src="${escapeHtml(pick.poster)}" alt="" onerror="this.style.display='none'" class="w-36 h-52 rounded-2xl object-cover shadow-lg border border-stone-200 dark:border-zinc-700" />` : ''}
-            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${cat.badge}">${cat.emoji} ${cat.label}</span>
+            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${escapeHtml(cat.badge)}">${escapeHtml(cat.emoji)} ${escapeHtml(cat.label)}</span>
             <div class="text-lg font-extrabold tracking-tight">${escapeHtml(pick.title)}</div>
             ${pick.duration ? `<div class="text-xs text-stone-500 dark:text-zinc-400">⏱ ${escapeHtml(pick.duration)}</div>` : ''}
             ${pick.description ? `<p class="text-[11px] text-stone-500 dark:text-zinc-400 max-w-xs leading-relaxed line-clamp-2">${escapeHtml(pick.description)}</p>` : ''}
@@ -2373,27 +2463,41 @@
     const CLOUD_KEY = 'kinopolka_cloud_cfg_v1';
     const SUPABASE_SQL = `create table if not exists public.kinopolka_rooms (
   room_id text primary key,
+  access_token text,
   data jsonb not null default '{}'::jsonb,
   updated_at timestamptz not null default now()
 );
 
-grant usage on schema public to anon, authenticated;
-grant select, insert, update on public.kinopolka_rooms to anon, authenticated;
+alter table public.kinopolka_rooms add column if not exists access_token text;
 
+revoke all on table public.kinopolka_rooms from public, anon, authenticated;
+grant usage on schema public to anon, authenticated;
+grant select, insert, update on table public.kinopolka_rooms to anon, authenticated;
 alter table public.kinopolka_rooms enable row level security;
 
-drop policy if exists "kinopolka_public_read" on public.kinopolka_rooms;
-drop policy if exists "kinopolka_public_insert" on public.kinopolka_rooms;
-drop policy if exists "kinopolka_public_update" on public.kinopolka_rooms;
+do $$
+declare p record;
+begin
+  for p in select policyname from pg_policies
+    where schemaname = 'public' and tablename = 'kinopolka_rooms'
+  loop
+    execute format('drop policy %I on public.kinopolka_rooms', p.policyname);
+  end loop;
+end
+$$;
 
-create policy "kinopolka_public_read" on public.kinopolka_rooms
-  for select using (true);
+create policy "kinopolka_room_token_read" on public.kinopolka_rooms
+  for select to anon, authenticated
+  using (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), ''));
 
-create policy "kinopolka_public_insert" on public.kinopolka_rooms
-  for insert with check (true);
+create policy "kinopolka_room_token_insert" on public.kinopolka_rooms
+  for insert to anon, authenticated
+  with check (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), '') and length(access_token) = 64);
 
-create policy "kinopolka_public_update" on public.kinopolka_rooms
-  for update using (true);`;
+create policy "kinopolka_room_token_update" on public.kinopolka_rooms
+  for update to anon, authenticated
+  using (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), ''))
+  with check (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), '') and length(access_token) = 64);`;
 
     let cloudConfig = loadCloudConfig();
     let cloudStatus = { state: 'offline', message: '', lastSync: null };
@@ -2404,19 +2508,16 @@ create policy "kinopolka_public_update" on public.kinopolka_rooms
     function loadCloudConfig() {
       try {
         const raw = localStorage.getItem(CLOUD_KEY);
-        if (!raw) return { url: '', key: '', room: '', enabled: false };
+        if (!raw) return { url: '', key: '', room: '', roomToken: '', enabled: false };
         const parsed = JSON.parse(raw);
         const normUrl = normalizeSupabaseUrl(parsed.url || '');
-        const normKey = cleanApiKey(parsed.key || '');
+        const candidateKey = cleanApiKey(parsed.key || '');
+        const normKey = isAllowedSupabaseKey(candidateKey) ? candidateKey : '';
         const normRoom = String(parsed.room || '').trim();
-        return {
-          url: normUrl,
-          key: normKey,
-          room: normRoom,
-          enabled: Boolean(parsed.enabled && normUrl && normKey && normRoom),
-        };
+        const roomToken = isValidRoomToken(parsed.roomToken) ? parsed.roomToken : '';
+        return { url: normUrl, key: normKey, room: normRoom, roomToken, enabled: Boolean(parsed.enabled && normUrl && normKey && /^[a-z0-9_-]{2,64}$/i.test(normRoom) && roomToken) };
       } catch (e) {
-        return { url: '', key: '', room: '', enabled: false };
+        return { url: '', key: '', room: '', roomToken: '', enabled: false };
       }
     }
 
@@ -2431,13 +2532,12 @@ create policy "kinopolka_public_update" on public.kinopolka_rooms
         if (!location.hash || !location.hash.includes('sync=')) return;
         const raw = location.hash.split('sync=')[1].split('&')[0];
         const decoded = JSON.parse(decodeURIComponent(escape(atob(raw))));
-        if (decoded && decoded.url && decoded.key && decoded.room) {
-          cloudConfig = {
-            url: normalizeSupabaseUrl(decoded.url),
-            key: cleanApiKey(decoded.key),
-            room: String(decoded.room).trim(),
-            enabled: true,
-          };
+        const decodedUrl = normalizeSupabaseUrl(decoded && decoded.url);
+        const decodedKey = cleanApiKey(decoded && decoded.key);
+        const decodedRoom = String(decoded && decoded.room || '').trim();
+        const decodedToken = String(decoded && decoded.roomToken || '');
+        if (decodedUrl && isAllowedSupabaseKey(decodedKey) && /^[a-z0-9_-]{2,64}$/i.test(decodedRoom) && isValidRoomToken(decodedToken)) {
+          cloudConfig = { url: decodedUrl, key: decodedKey, room: decodedRoom, roomToken: decodedToken, enabled: true };
           saveCloudConfig();
           history.replaceState(null, '', location.pathname + location.search);
           showToast('Облачная комната подключена по ссылке!');
@@ -2505,9 +2605,11 @@ create policy "kinopolka_public_update" on public.kinopolka_rooms
     function mergeRemoteData(remote) {
       if (!remote || !Array.isArray(remote.items)) return false;
       let changed = false;
-
-      const mergedDeleted = { ...(state.deletedIds || {}) };
-      for (const [id, ts] of Object.entries(remote.deletedIds || {})) {
+      const safeRemoteCategories = remote.categories && typeof remote.categories === 'object' && !Array.isArray(remote.categories)
+        ? sanitizeCategories(remote.categories) : sanitizeCategories(getCategories());
+      const mergedCategories = sanitizeCategories({ ...getCategories(), ...safeRemoteCategories });
+      const mergedDeleted = { ...sanitizeDeletedIds(state.deletedIds), ...sanitizeDeletedIds(remote.deletedIds) };
+      for (const [id, ts] of Object.entries(sanitizeDeletedIds(remote.deletedIds))) {
         if (!mergedDeleted[id] || ts > mergedDeleted[id]) {
           mergedDeleted[id] = ts;
           changed = true;
@@ -2524,8 +2626,9 @@ create policy "kinopolka_public_update" on public.kinopolka_rooms
         byId.set(it.id, it);
       }
 
-      for (const inc of remote.items) {
-        if (!inc || !inc.id || !inc.title) continue;
+      for (const rawItem of remote.items.slice(0, 5000)) {
+        const inc = sanitizeItem(rawItem, mergedCategories);
+        if (!inc) continue;
         if (mergedDeleted[inc.id] && mergedDeleted[inc.id] >= (inc.updatedAt || 0)) {
           continue;
         }
@@ -2547,8 +2650,8 @@ create policy "kinopolka_public_update" on public.kinopolka_rooms
 
       if (remote.profiles && (!state.profilesUpdatedAt || (remote.profilesUpdatedAt || 0) > state.profilesUpdatedAt)) {
         state.profiles = {
-          A: { name: remote.profiles.A?.name || state.profiles.A.name, emoji: remote.profiles.A?.emoji || state.profiles.A.emoji },
-          B: { name: remote.profiles.B?.name || state.profiles.B.name, emoji: remote.profiles.B?.emoji || state.profiles.B.emoji },
+          A: sanitizeProfile(remote.profiles.A, state.profiles.A.name, state.profiles.A.emoji),
+          B: sanitizeProfile(remote.profiles.B, state.profiles.B.name, state.profiles.B.emoji),
         };
         state.profilesUpdatedAt = remote.profilesUpdatedAt || Date.now();
         changed = true;
@@ -2559,20 +2662,20 @@ create policy "kinopolka_public_update" on public.kinopolka_rooms
         const remoteTs = remote.categoriesUpdatedAt || 0;
         const localTs = state.categoriesUpdatedAt || 0;
         if (remoteTs > localTs) {
-          state.categories = { ...localCats, ...remote.categories };
+          state.categories = mergedCategories;
           state.categoriesUpdatedAt = remoteTs;
           changed = true;
         } else {
           let addedRemoteCat = false;
           const merged = { ...localCats };
-          for (const [k, v] of Object.entries(remote.categories)) {
+          for (const [k, v] of Object.entries(safeRemoteCategories)) {
             if (!merged[k]) {
               merged[k] = v;
               addedRemoteCat = true;
             }
           }
           if (addedRemoteCat) {
-            state.categories = merged;
+            state.categories = sanitizeCategories(merged);
             changed = true;
           }
         }
@@ -2582,23 +2685,42 @@ create policy "kinopolka_public_update" on public.kinopolka_rooms
     }
 
     function normalizeSupabaseUrl(raw) {
-      let u = String(raw || '').trim();
-      if (!u) return '';
-      // If user pasted a Supabase Dashboard URL like https://supabase.com/dashboard/project/abcdef123456/...
-      const dashMatch = u.match(/supabase\.com\/dashboard\/project\/([a-z0-9-]+)/i);
-      if (dashMatch && dashMatch[1]) {
-        return `https://${dashMatch[1]}.supabase.co`;
-      }
-      // If user pasted https://abcdef.supabase.co/rest/v1/...
-      const projMatch = u.match(/^(https?:\/\/[a-z0-9-]+\.supabase\.co)/i);
-      if (projMatch && projMatch[1]) {
-        return projMatch[1].replace(/^http:\/\//i, 'https://');
-      }
-      return u.replace(/\/+$/, '');
+      const input = String(raw || '').trim();
+      if (!input) return '';
+      const dash = input.match(/^https:\/\/supabase\.com\/dashboard\/project\/([a-z0-9-]+)(?:\/.*)?$/i);
+      if (dash) return `https://${dash[1]}.supabase.co`;
+      try {
+        const url = new URL(input);
+        if (url.protocol !== 'https:' || !url.hostname.toLowerCase().endsWith('.supabase.co') || url.username || url.password || url.port) return '';
+        const project = url.hostname.slice(0, -'.supabase.co'.length);
+        return /^[a-z0-9-]+$/i.test(project) ? `https://${url.hostname}` : '';
+      } catch { return ''; }
     }
 
     function cleanApiKey(raw) {
-      return String(raw || '').trim().replace(/^["']+|["']+$/g, '').replace(/\s+/g, '');
+      return String(raw || '').trim().replace(/^["']+|["']+$/g, '').replace(/\s+/g, '').slice(0, 2048);
+    }
+
+    function isAllowedSupabaseKey(key) {
+      if (/^sb_publishable_[a-z0-9_-]{10,}$/i.test(key)) return true;
+      const parts = String(key || '').split('.');
+      if (parts.length !== 3 || !parts[1]) return false;
+      try {
+        const payload = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const decoded = atob(payload + '='.repeat((4 - payload.length % 4) % 4));
+        return JSON.parse(decoded).role === 'anon';
+      } catch { return false; }
+    }
+
+    function isValidRoomToken(token) {
+      return /^[a-f0-9]{64}$/i.test(String(token || ''));
+    }
+
+    function createRoomToken() {
+      if (!window.crypto || !window.crypto.getRandomValues) throw new Error('Браузер не поддерживает генерацию безопасного токена.');
+      const bytes = new Uint8Array(32);
+      window.crypto.getRandomValues(bytes);
+      return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
     }
 
     function sbHeaders(extra = {}) {
@@ -2606,12 +2728,10 @@ create policy "kinopolka_public_update" on public.kinopolka_rooms
       const h = {
         'apikey': key,
         'Content-Type': 'application/json',
+        'x-kinopolka-room-token': cloudConfig.roomToken || '',
         ...extra,
       };
-      // Legacy JWT anon keys (eyJ...) require Authorization: Bearer; new sb_publishable_ keys must ONLY use apikey
-      if (key && key.startsWith('eyJ')) {
-        h['Authorization'] = 'Bearer ' + key;
-      }
+      if (key && key.startsWith('eyJ')) h['Authorization'] = 'Bearer ' + key;
       return h;
     }
 
@@ -2637,15 +2757,10 @@ create policy "kinopolka_public_update" on public.kinopolka_rooms
 
     async function cloudSyncNow(showSuccessToast = false) {
       if (!cloudConfig.enabled || !cloudConfig.url || !cloudConfig.key || !cloudConfig.room || cloudBusy) return;
-      if (!cloudConfig.url.startsWith('https://')) {
-        cloudStatus = { state: 'error', message: 'URL должен начинаться с https:// (например https://abcd1234.supabase.co)', lastSync: null };
+      if (!normalizeSupabaseUrl(cloudConfig.url) || !isAllowedSupabaseKey(cloudConfig.key) || !isValidRoomToken(cloudConfig.roomToken)) {
+        cloudStatus = { state: 'error', message: 'Неверный URL, ключ или токен комнаты. Разрешён только Publishable/anon ключ.', lastSync: null };
         updateCloudUI();
-        return;
-      }
-      if (cloudConfig.key.startsWith('sb_secret_')) {
-        cloudStatus = { state: 'error', message: 'Ты вставила Secret-ключ (sb_secret_...) — он не работает в браузере. Скопируй именно Publishable key (sb_publishable_...) или Legacy anon public (eyJ...).', lastSync: null };
-        updateCloudUI();
-        if (showSuccessToast) showToast('Нужен Publishable или anon ключ', 'error');
+        if (showSuccessToast) showToast('Проверьте URL, anon-ключ и приглашение', 'error');
         return;
       }
 
@@ -2677,6 +2792,7 @@ create policy "kinopolka_public_update" on public.kinopolka_rooms
 
           const payload = {
             room_id: cloudConfig.room,
+            access_token: cloudConfig.roomToken,
             data: {
               profiles: state.profiles,
               profilesUpdatedAt: state.profilesUpdatedAt || 0,
@@ -2723,6 +2839,7 @@ create policy "kinopolka_public_update" on public.kinopolka_rooms
 
           const payload = {
             room_id: cloudConfig.room,
+            access_token: cloudConfig.roomToken,
             data: {
               profiles: state.profiles,
               profilesUpdatedAt: state.profilesUpdatedAt || 0,
@@ -2805,12 +2922,24 @@ create policy "kinopolka_public_update" on public.kinopolka_rooms
       }
       const key = cleanApiKey(document.getElementById('sbKey').value);
       document.getElementById('sbKey').value = key;
-      const room = document.getElementById('sbRoom').value.trim();
-      if (!url || !key || !room) {
+      const roomBase = document.getElementById('sbRoom').value.trim();
+      if (!url || !key || !roomBase) {
         showToast('Заполните URL, ключ и код комнаты', 'error');
         return;
       }
-      cloudConfig = { url, key, room, enabled: true };
+      if (!isAllowedSupabaseKey(key)) {
+        showToast('Разрешён только Publishable или Legacy anon (role=anon). Service role запрещён.', 'error');
+        document.getElementById('sbKey').value = '';
+        return;
+      }
+      if (!/^[a-z0-9_-]{2,24}$/i.test(roomBase)) {
+        showToast('Код комнаты: 2–24 символа, латиница, цифры, дефис или подчёркивание.', 'error');
+        return;
+      }
+      const roomToken = createRoomToken();
+      const room = roomBase + '-' + roomToken.slice(0, 32);
+      cloudConfig = { url, key, room, roomToken, enabled: true };
+      document.getElementById('sbRoom').value = room;
       saveCloudConfig();
       startCloudPolling();
       cloudSyncNow(true);
@@ -2819,11 +2948,12 @@ create policy "kinopolka_public_update" on public.kinopolka_rooms
     document.getElementById('btnCloudSyncNow').addEventListener('click', () => cloudSyncNow(true));
 
     document.getElementById('btnCopyInvite').addEventListener('click', () => {
-      if (!cloudConfig.enabled) return;
+      if (!cloudConfig.enabled || !isValidRoomToken(cloudConfig.roomToken)) return;
       const encoded = btoa(unescape(encodeURIComponent(JSON.stringify({
         url: cloudConfig.url,
         key: cloudConfig.key,
         room: cloudConfig.room,
+        roomToken: cloudConfig.roomToken,
       }))));
       const link = `${location.origin}${location.pathname}#sync=${encoded}`;
       copyTextFallback(link).then(() => {
