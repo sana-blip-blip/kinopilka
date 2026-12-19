@@ -508,6 +508,8 @@
           <div>
             <h4 class="text-xs font-bold text-violet-900 dark:text-violet-200">Автозаполнение нейросетью</h4>
             <p class="text-[11px] text-violet-800/80 dark:text-violet-300/80 mt-1">Настройки общие для комнаты: один основной провайдер и резервные по порядку. Ключи остаются на компьютерах с локальными агентами.</p>
+            <button type="button" id="btnDownloadAgentConfig" class="mt-2 px-3 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-violet-200 dark:border-violet-800 text-violet-700 dark:text-violet-300 text-[11px] font-semibold">Скачать конфигурацию для локального агента</button>
+            <p class="text-[10px] text-violet-700/70 dark:text-violet-300/70">Файл содержит секретный токен комнаты. Передавай его только участнику этой комнаты и не публикуй.</p>
           </div>
           <label class="block text-[11px] font-semibold text-stone-600 dark:text-zinc-300">Основной провайдер
             <select id="aiPrimaryProvider" class="mt-1 w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-violet-200 dark:border-violet-900 text-xs">
@@ -2300,6 +2302,9 @@
       document.getElementById('syncModal').classList.add('hidden');
     });
 
+    document.getElementById('btnDownloadAgentConfig').addEventListener('click', () => {
+      try { downloadAgentConfig(); } catch (err) { showToast(err.message, 'error'); }
+    });
     document.getElementById('btnSaveAiPolicy').addEventListener('click', () => {
       saveAiRoomPolicy().catch(err => showToast(err.message, 'error'));
     });
@@ -2657,6 +2662,20 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
           msgEl.classList.add('hidden');
         }
       }
+    }
+
+    function downloadAgentConfig() {
+      if (!cloudConfig.enabled || !cloudConfig.url || !cloudConfig.key || !cloudConfig.room || !isValidRoomToken(cloudConfig.roomToken)) {
+        throw new Error('Сначала подключите облачную комнату.');
+      }
+      const payload = {
+        supabase_url: cloudConfig.url,
+        publishable_key: cloudConfig.key,
+        room_id: cloudConfig.room,
+        room_token: cloudConfig.roomToken,
+      };
+      downloadFile('kinopolka-agent-room.json', JSON.stringify(payload, null, 2), 'application/json');
+      showToast('Конфигурация агента скачана. Не публикуй этот файл.');
     }
 
     async function aiQueueRequest(path, options = {}) {
