@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import keyring
+import os
 from gigachat import GigaChat
 
 
@@ -44,6 +45,7 @@ class GigaChatProvider:
                 base_url="https://api.giga.chat/v1",
                 scope="GIGACHAT_API_PERS",
                 verify_ssl_certs=True,
+                ca_bundle_file=os.getenv("GIGACHAT_CA_BUNDLE_FILE") or None,
                 timeout=self.timeout,
             ) as client:
                 models = client.get_models()
