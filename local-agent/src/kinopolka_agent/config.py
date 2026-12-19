@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
@@ -51,7 +52,7 @@ class AgentConfig:
         queue_values = (supabase_url, publishable_key, room_id, room_token, agent_id)
         if any(queue_values) and not all(queue_values):
             raise ConfigError("Queue setup requires SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, KINOPOLKA_ROOM_ID, KINOPOLKA_ROOM_TOKEN and KINOPOLKA_AGENT_ID")
-        if room_id and not __import__("re").fullmatch(r"[A-Za-z0-9_-]{2,64}", room_id):
+        if room_id and not re.fullmatch(r"[A-Za-z0-9_-]{2,64}", room_id):
             raise ConfigError("KINOPOLKA_ROOM_ID has an invalid format")
         if room_token and not __import__("re").fullmatch(r"[A-Fa-f0-9]{64}", room_token):
             raise ConfigError("KINOPOLKA_ROOM_TOKEN must be 64 hexadecimal characters")
