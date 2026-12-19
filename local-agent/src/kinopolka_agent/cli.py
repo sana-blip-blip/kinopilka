@@ -16,7 +16,7 @@ def main() -> None:
     parser.add_argument(
         "command",
         choices=["doctor", "set-gigachat-key", "delete-gigachat-key"],
-        help="Check configuration or manage the local GigaChat credential",
+        help="Check configured providers or manage the local GigaChat credential",
     )
     args = parser.parse_args()
     load_dotenv()
@@ -46,13 +46,16 @@ def main() -> None:
         return
 
     print(f"Profile: {config.profile_id}")
-    print(f"Selected provider: {config.provider}")
-    if config.provider == "ollama":
-        ok, message = OllamaProvider(config.ollama_base_url).healthcheck()
-    else:
-        ok, message = GigaChatProvider(config.profile_id).healthcheck()
-    print(message)
-    raise SystemExit(0 if ok else 1)
+    print("Enabled providers: " + ", ".join(config.enabled_providers))
+    results: list[tuple[str, bool, str]] = []
+    for provider_id in config.enabled_providers:
+        if provider_id == "ollama":
+            ok, message = OllamaProvider(config.ollama_base_url).healthcheck()
+        else:
+            ok, message = GigaChatProvider(config.profile_id).healthcheck()
+        results.append((provider_id, ok, message))
+        print(f"[{ 'OK' if ok else 'ERROR' }] {provider_id}: {message}")
+    raise SystemExit(0 if all(item[1] for item in results) else 1)
 
 
 if __name__ == "__main__":
