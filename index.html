@@ -3130,8 +3130,6 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
           entity_type: entityType,
           source_url: sourceUrl || null,
           provider_order: order,
-          // A browser worker is already online when the user creates the task.
-          provider_deadline_at: new Date(Date.now() + 5000).toISOString(),
         }),
       });
       document.getElementById('aiTaskTitle').value = '';
