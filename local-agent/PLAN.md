@@ -40,16 +40,16 @@ Add optional metadata autofill without making GitHub Pages host a backend and wi
 - Confirm that GitHub Pages + Supabase relay + outbound-only local agents is compatible.
 - Document gaps and no-go conditions.
 
-### Phase 1 — agent foundation (next)
+### Phase 1 — agent foundation (started)
 - Create an installable Python package with config validation, structured logging with secret redaction, provider interface, and doctor command.
-- Add Ollama health/model discovery without generating content by default.
+- Add Ollama health/model discovery without generating content by default. Implemented as a local `/api/tags` diagnostic.
 - Add Windows-friendly setup instructions and a .env.example; exclude real .env and local state from Git.
 - Add tests for configuration, provider selection, URL validation, and draft schema.
 - Keep queue polling disabled until its database migration and RLS tests exist.
 
 ### Phase 2 — provider adapters
 - Implement Ollama chat with structured JSON output and bounded timeout.
-- Implement GigaChat using the current official API endpoint and OAuth flow; validate TLS and never disable certificate verification.
+- Add GigaChat adapter using the official Python SDK, current API base URL, OAuth authorization key, and OS credential storage. Keep TLS verification enabled; configure the official Russian Trusted Root CA if the Windows trust chain requires it. This adapter is implemented for connection/model-list diagnostics only; chat generation is not enabled yet.
 - Add a connection test for each provider. No silent fallback to a different provider.
 
 ### Phase 3 — queue protocol and database
@@ -80,6 +80,13 @@ Add optional metadata autofill without making GitHub Pages host a backend and wi
 ## Decisions intentionally deferred
 
 - Exact default Ollama model and quantization (depends on which PC runs it and available RAM/VRAM).
-- GigaChat API plan/scope and possible usage charges/limits.
+- GigaChat API plan/scope and possible usage charges/limits. Current Sber docs say the target API URL is https://api.giga.chat; new token packages after 1 Nov 2026 are unavailable in the legacy package flow and point users to cloud.ru, so availability/pricing must be checked before depending on it.
 - Whether each participant will run their own agent continuously or start it on demand.
 - Final queue schema and RLS policy SQL until the existing live Supabase schema/policies are inspected.
+
+## External implementation references
+
+- GigaChat API authorization and current base URL: https://developers.sber.ru/docs/ru/gigachat/api/reference/rest/gigachat-api
+- GigaChat Python SDK and TLS certificate guidance: https://developers.sber.ru/docs/ru/gigachat/guides/using-sdks
+- Ollama HTTP API: https://github.com/ollama/ollama/blob/main/docs/api.md
+- Supabase RLS and grants: https://supabase.com/docs/guides/database/postgres/row-level-security
