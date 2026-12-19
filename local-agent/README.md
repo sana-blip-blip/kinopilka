@@ -21,7 +21,7 @@ The Python 3.11+ package includes:
 - Metadata request/draft contracts with strict output fields, size limits, room category allowlist, and public HTTPS URL validation.
 - Shared generation pipeline plus Ollama `/api/chat` JSON mode and GigaChat JSON response adapter.
 
-The room provider policy is currently a tested model only. The site dropdown, cross-device queue routing, automatic fallback execution, and background worker are not implemented yet.
+The room provider policy is a tested model. A separate SQL migration defines room-wide provider settings, the AI job queue, provider-attempt history, RLS policies, atomic claim leases, timeout handling, and RPCs for completion/failure. The outbound Supabase HTTP client and polling worker are now implemented in this branch. The migration is not applied to the live Supabase project, and the site dropdown/browser enqueue flow are still not implemented.
 
 ## Windows quick start (local diagnostics)
 
@@ -46,11 +46,31 @@ The room provider policy is currently a tested model only. The site dropdown, cr
 
 Use `kinopolka-agent delete-gigachat-key` to remove the locally stored credential.
 
+## Queue worker (not yet enabled in the live room)
+
+After the queue migration has been reviewed and applied, configure the Supabase values in `.env`:
+- `SUPABASE_URL`: project URL.
+- `SUPABASE_PUBLISHABLE_KEY`: public anon/publishable key only. Never use a service-role/secret key.
+- `KINOPOLKA_ROOM_ID` and `KINOPOLKA_ROOM_TOKEN`: room connection details.
+- `KINOPOLKA_AGENT_ID`: a unique 8–80 character ID for this computer.
+- `KINOPOLKA_ENABLED_PROVIDERS`: providers actually available on this computer.
+- `OLLAMA_MODEL` and/or `GIGACHAT_MODEL`: model IDs selected locally.
+
+Then start the worker with:
+
+```powershell
+kinopolka-agent run-worker
+```
+
+The worker only makes outbound HTTPS requests to Supabase, claims jobs for locally enabled providers, validates generated drafts against the room's categories, and returns drafts for human approval. Stop it with Ctrl+C. Do not start it until the SQL migration is deployed and the website can create jobs/settings.
+
 Keep `.env` private. It is ignored by Git. Never put GigaChat credentials or Supabase secret/service-role keys in the repository, browser storage, or queue.
 
 ## Limitations
 
-- No Supabase queue polling, database migration, task CLI, or site UI integration yet.
+- The queue SQL migration is prepared in PR #3 and has an isolated PostgreSQL smoke test; it has not been applied to the live Supabase project.
+- The Supabase HTTP client and polling worker are implemented but not ready for production use until the SQL migration is applied and the site can create jobs/settings.
+- No site dropdown or browser enqueue flow yet.
 - The current A/B profile switcher in the website is a display/attribution choice, not authentication.
 - No Kinopoisk or broader metadata-source integration yet; that is intentionally deferred.
 - Generation currently creates a preliminary draft from the supplied title/URL context. It does not yet perform verified external metadata retrieval, so facts/posters may remain blank until source adapters are added.

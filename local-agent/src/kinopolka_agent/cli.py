@@ -9,13 +9,15 @@ from dotenv import load_dotenv
 from .config import AgentConfig, ConfigError
 from .providers.gigachat import GigaChatProvider
 from .providers.ollama import OllamaProvider
+from .queue_client import SupabaseQueueClient
+from .worker import QueueWorker
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="kinopolka-agent")
     parser.add_argument(
         "command",
-        choices=["doctor", "set-gigachat-key", "delete-gigachat-key"],
+        choices=["doctor", "run-worker", "set-gigachat-key", "delete-gigachat-key"],
         help="Check configured providers or manage the local GigaChat credential",
     )
     args = parser.parse_args()
@@ -25,6 +27,20 @@ def main() -> None:
     except ConfigError as exc:
         print(f"Configuration error: {exc}", file=sys.stderr)
         raise SystemExit(2)
+
+    if args.command == "run-worker":
+        required = (config.supabase_url, config.supabase_publishable_key, config.room_id, config.room_token, config.agent_id)
+        if not all(required):
+            print("Queue is not configured. Fill the Supabase/KINOPOLKA values in .env.", file=sys.stderr)
+            raise SystemExit(2)
+        queue = SupabaseQueueClient(
+            config.supabase_url,
+            config.supabase_publishable_key,
+            config.room_id,
+            config.room_token,
+        )
+        QueueWorker(config, queue).run_forever()
+        return
 
     if args.command == "set-gigachat-key":
         value = getpass.getpass("Вставь ключ авторизации GigaChat (ввод скрыт): ")

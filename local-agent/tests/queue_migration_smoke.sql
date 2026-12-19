@@ -1,0 +1,93 @@
+\set ON_ERROR_STOP on
+begin;
+
+insert into public.kinopolka_rooms(room_id, access_token, data)
+values ('ci-room', repeat('a', 64), '{}'::jsonb)
+on conflict (room_id) do update set access_token = excluded.access_token;
+
+set local role anon;
+select set_config('request.headers', '{"x-kinopolka-room-token":"' || repeat('a', 64) || '"}', true);
+
+insert into public.kinopolka_ai_room_settings(room_id, primary_provider, fallback_providers)
+values ('ci-room', 'gigachat', array['ollama'])
+on conflict (room_id) do update
+set primary_provider = excluded.primary_provider, fallback_providers = excluded.fallback_providers;
+
+insert into public.kinopolka_ai_jobs(room_id, title, entity_type, provider_order)
+values ('ci-room', 'Arrival', 'movie', array['gigachat', 'ollama']);
+
+do $$
+declare
+  v_job uuid;
+  v_claimed integer;
+begin
+  select job_id into v_job from public.kinopolka_ai_jobs
+  where room_id = 'ci-room' and title = 'Arrival' order by created_at desc limit 1;
+
+  select count(*) into v_claimed
+  from public.kinopolka_claim_ai_job('ci-room', 'agent-giga-001', array['gigachat'], 180);
+  if v_claimed <> 1 then
+    raise exception 'primary provider was not claimed; rows %, job %', v_claimed, v_job;
+  end if;
+
+  if not public.kinopolka_complete_ai_job(
+    v_job,
+    'agent-giga-001',
+    '{"title":"Arrival","category":"movies","description":"","duration":"","release_year":2016,"poster_url":null}'::jsonb
+  ) then
+    raise exception 'draft completion failed';
+  end if;
+  if not exists (select 1 from public.kinopolka_ai_jobs where job_id = v_job and status = 'draft_ready') then
+    raise exception 'completed job did not enter draft_ready';
+  end if;
+end $$;
+
+insert into public.kinopolka_ai_jobs(room_id, title, entity_type, provider_order)
+values ('ci-room', 'Dune', 'movie', array['gigachat', 'ollama']);
+
+do $$
+declare
+  v_job uuid;
+  v_claimed integer;
+  v_next text;
+begin
+  select job_id into v_job from public.kinopolka_ai_jobs
+  where room_id = 'ci-room' and title = 'Dune' order by created_at desc limit 1;
+
+  select count(*) into v_claimed
+  from public.kinopolka_claim_ai_job('ci-room', 'agent-giga-001', array['gigachat'], 180);
+  if v_claimed <> 1 then
+    raise exception 'second primary provider was not claimed';
+  end if;
+
+  v_next := public.kinopolka_fail_ai_job(v_job, 'agent-giga-001', 'provider_unavailable');
+  if v_next <> 'ollama' then
+    raise exception 'fallback was not selected after primary failure: %', v_next;
+  end if;
+
+  select count(*) into v_claimed
+  from public.kinopolka_claim_ai_job('ci-room', 'agent-ollama-01', array['ollama'], 180);
+  if v_claimed <> 1 then
+    raise exception 'fallback provider was not claimed';
+  end if;
+
+  perform public.kinopolka_complete_ai_job(
+    v_job,
+    'agent-ollama-01',
+    '{"title":"Dune","category":"movies","description":"","duration":"","release_year":2021,"poster_url":null}'::jsonb
+  );
+  if not exists (select 1 from public.kinopolka_ai_jobs where job_id = v_job and status = 'draft_ready') then
+    raise exception 'fallback draft did not enter draft_ready';
+  end if;
+end $$;
+
+-- A wrong room token must not reveal settings.
+select set_config('request.headers', '{"x-kinopolka-room-token":"' || repeat('b', 64) || '"}', true);
+do $$
+begin
+  if exists (select 1 from public.kinopolka_ai_room_settings where room_id = 'ci-room') then
+    raise exception 'wrong room token revealed settings';
+  end if;
+end $$;
+
+rollback;
