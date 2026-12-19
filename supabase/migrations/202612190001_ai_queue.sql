@@ -274,7 +274,17 @@ begin
      or jsonb_typeof(p_draft->'title') <> 'string'
      or char_length(p_draft->>'title') not between 1 and 160
      or jsonb_typeof(p_draft->'category') <> 'string'
+     or (
+       p_draft ? 'description'
+       and p_draft->'description' <> 'null'::jsonb
+       and jsonb_typeof(p_draft->'description') <> 'string'
+     )
      or char_length(coalesce(p_draft->>'description', '')) > 1200
+     or (
+       p_draft ? 'duration'
+       and p_draft->'duration' <> 'null'::jsonb
+       and jsonb_typeof(p_draft->'duration') <> 'string'
+     )
      or char_length(coalesce(p_draft->>'duration', '')) > 80
      or (
        p_draft ? 'release_year'
