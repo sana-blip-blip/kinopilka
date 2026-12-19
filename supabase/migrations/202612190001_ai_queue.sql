@@ -273,7 +273,33 @@ begin
      or exists (select 1 from jsonb_object_keys(p_draft) as keys(key) where key not in ('title','category','description','duration','release_year','poster_url'))
      or jsonb_typeof(p_draft->'title') <> 'string'
      or char_length(p_draft->>'title') not between 1 and 160
-     or jsonb_typeof(p_draft->'category') <> 'string' then
+     or jsonb_typeof(p_draft->'category') <> 'string'
+     or char_length(coalesce(p_draft->>'description', '')) > 1200
+     or char_length(coalesce(p_draft->>'duration', '')) > 80
+     or (
+       p_draft ? 'release_year'
+       and p_draft->'release_year' <> 'null'::jsonb
+       and (
+         jsonb_typeof(p_draft->'release_year') <> 'number'
+         or (p_draft->>'release_year')::numeric < 1888
+         or (p_draft->>'release_year')::numeric > 2100
+         or trunc((p_draft->>'release_year')::numeric) <> (p_draft->>'release_year')::numeric
+       )
+     )
+     or (
+       p_draft ? 'poster_url'
+       and p_draft->'poster_url' <> 'null'::jsonb
+       and (
+         jsonb_typeof(p_draft->'poster_url') <> 'string'
+         or char_length(p_draft->>'poster_url') > 2048
+         or p_draft->>'poster_url' !~ '^https://'
+       )
+     )
+     or not exists (
+       select 1 from public.kinopolka_rooms r
+       where r.room_id = v_job.room_id
+         and coalesce(r.data->'categories', '{}'::jsonb) ? (p_draft->>'category')
+     ) then
     raise exception 'draft_invalid' using errcode = '22023';
   end if;
 
