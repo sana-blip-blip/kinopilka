@@ -81,6 +81,37 @@ begin
   end if;
 end $$;
 
+insert into public.kinopolka_ai_jobs(room_id, title, entity_type, provider_order)
+values ('ci-room', 'Solaris', 'movie', array['gigachat', 'ollama']);
+
+reset role;
+update public.kinopolka_ai_jobs
+set provider_deadline_at = now() - interval '1 second'
+where room_id = 'ci-room' and title = 'Solaris';
+set local role anon;
+
+do $
+declare
+  v_job uuid;
+  v_claimed integer;
+begin
+  select job_id into v_job from public.kinopolka_ai_jobs
+  where room_id = 'ci-room' and title = 'Solaris' order by created_at desc limit 1;
+
+  select count(*) into v_claimed
+  from public.kinopolka_claim_ai_job('ci-room', 'agent-ollama-01', array['ollama'], 180);
+  if v_claimed <> 1 then
+    raise exception 'fallback was not claimed after primary availability timeout';
+  end if;
+  if not exists (
+    select 1 from public.kinopolka_ai_jobs
+    where job_id = v_job and attempted_providers = array['gigachat']
+      and assigned_provider = 'ollama'
+  ) then
+    raise exception 'primary timeout was not recorded before fallback';
+  end if;
+end $;
+
 -- A wrong room token must not reveal settings.
 select set_config('request.headers', '{"x-kinopolka-room-token":"' || repeat('b', 64) || '"}', true);
 do $$
