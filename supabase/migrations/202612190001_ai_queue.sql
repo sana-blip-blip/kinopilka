@@ -14,12 +14,12 @@ as $$
     and not (p_primary = any(coalesce(p_fallbacks, '{}'::text[])))
     and coalesce(
       (select bool_and(provider in ('ollama', 'gigachat'))
-       from unnest(coalesce(p_fallbacks, '{}'::text[])) as provider),
+       from unnest(coalesce(p_fallbacks, '{}'::text[])) as providers(value)),
       true
     )
     and cardinality(coalesce(p_fallbacks, '{}'::text[])) =
-      (select count(distinct provider)::integer
-       from unnest(coalesce(p_fallbacks, '{}'::text[])) as provider);
+      (select count(distinct value)::integer
+       from unnest(coalesce(p_fallbacks, '{}'::text[])) as providers(value));
 $$;
 
 create or replace function public.kinopolka_valid_provider_sequence(p_order text[])
@@ -29,8 +29,8 @@ set search_path = pg_catalog
 as $
   select coalesce(cardinality(p_order), 0) between 1 and 6
     and p_order[1] in ('ollama', 'gigachat')
-    and cardinality(p_order) = (select count(distinct provider)::integer from unnest(p_order) as provider)
-    and coalesce((select bool_and(provider in ('ollama', 'gigachat')) from unnest(p_order) as provider), false);
+    and cardinality(p_order) = (select count(distinct value)::integer from unnest(p_order) as providers(value)s(value))
+    and coalesce((select bool_and(value in ('ollama', 'gigachat')) from unnest(p_order) as providers(value)), false);
 $;
 
 create or replace function public.kinopolka_ai_room_token_valid(p_room_id text)
