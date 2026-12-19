@@ -73,7 +73,7 @@ Keep `.env` private. It is ignored by Git. Never put GigaChat credentials or Sup
 ## Limitations
 
 - The queue SQL migration is prepared in PR #3 and has an isolated PostgreSQL smoke test; it has not been applied to the live Supabase project.
-- The Supabase HTTP client and polling worker are implemented but not ready for production use until the SQL migration is applied and the site can create jobs/settings.
+- The Supabase HTTP client, polling worker, room policy UI, task enqueue flow, and draft acceptance are implemented. The live worker remains disabled until the SQL migration is reviewed and applied.
 - The site can configure room provider policy and enqueue title-based jobs after the queue migration is applied. Drafts are currently displayed as JSON for review; applying a draft into the media library is a separate follow-up.
 - The current A/B profile switcher in the website is a display/attribution choice, not authentication.
 - No Kinopoisk or broader metadata-source integration yet; that is intentionally deferred.
