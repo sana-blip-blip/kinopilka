@@ -63,14 +63,14 @@ Add optional metadata autofill without making GitHub Pages host a backend or bin
 - Ensure agents only process provider jobs they advertise. Current profile labels are not authentication.
 
 ### Phase 4 — site integration
-- Add room-level primary-provider dropdown and ordered fallback multi-select.
-- Add title/URL-to-task UI, progress, cancellation, and draft review.
-- Never send provider credentials from the browser to Supabase.
-- Preserve manual card creation and existing sync when no agent is online.
+- Add room-level primary-provider dropdown and fallback multi-select in the room sync/settings modal. Implemented for current providers (one fallback is possible while only two providers exist).
+- Add title-to-task UI, queue status refresh, and draft preview/acceptance into the local library. Implemented; source URL input and cancellation remain deferred.
+- Never send provider credentials from the browser to Supabase. Implemented: only room token and public Supabase key are used by the browser.
+- Preserve manual card creation and existing sync when no agent is online. Manual creation remains unchanged.
 
 ### Phase 5 — release and verification
 - Test two agents in one room, different provider capabilities, primary failure/fallback order, offline/online transitions, duplicate submissions, malformed provider output, and key rotation.
-- Run Python tests and SQL/RLS tests before merging.
+- Run Python tests, Node syntax validation, and SQL/RLS tests before merging. CI workflow covers these checks.
 - Deploy to GitHub Pages only after the user approves the PR.
 
 ## Compatibility check
