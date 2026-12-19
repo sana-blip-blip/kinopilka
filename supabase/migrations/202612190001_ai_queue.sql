@@ -184,7 +184,6 @@ begin
     raise exception 'supported_providers_invalid' using errcode = '22023';
   end if;
 
-  -- A provider that never claimed a job is considered unavailable only after its deadline.
   for v_job in
     select * from public.kinopolka_ai_jobs
     where room_id = p_room_id and status = 'queued' and provider_deadline_at <= now()
@@ -203,7 +202,6 @@ begin
       where job_id = v_job.job_id;
   end loop;
 
-  -- Expired leases count as a failed attempt and unlock the next configured provider.
   for v_job in
     select * from public.kinopolka_ai_jobs
     where room_id = p_room_id and status = 'processing' and lease_expires_at <= now()
@@ -241,7 +239,8 @@ begin
         assigned_provider = v_provider,
         lease_owner = p_agent_id,
         lease_expires_at = now() + make_interval(secs => p_lease_seconds),
-        provider_deadline_at = null,
+        -- Keep the non-null deadline column valid while this job is leased.
+        provider_deadline_at = now() + make_interval(secs => p_lease_seconds),
         updated_at = now()
     where job_id = v_job.job_id
     returning * into v_job;
@@ -311,7 +310,7 @@ begin
 
   insert into public.kinopolka_ai_attempts(job_id, room_id, provider, agent_id, outcome, error_code)
   values (v_job.job_id, v_job.room_id, v_job.assigned_provider, p_agent_id, 'failed',
-          left(coalesce(p_error_code, 'provider_failed'), 80));
+          left(coalesce(p_error_code, 'provider_failed'),  80));
   v_next := v_job.provider_order[cardinality(v_job.attempted_providers) + 2];
   update public.kinopolka_ai_jobs
     set attempted_providers = attempted_providers || assigned_provider,
