@@ -2471,31 +2471,25 @@
 alter table public.kinopolka_rooms add column if not exists access_token text;
 
 revoke all on table public.kinopolka_rooms from public, anon, authenticated;
-grant usage on schema public to anon, authenticated;
-grant select, insert, update on table public.kinopolka_rooms to anon, authenticated;
+grant usage on schema public to anon;
+grant select, insert, update on table public.kinopolka_rooms to anon;
 alter table public.kinopolka_rooms enable row level security;
 
-do $$
-declare p record;
-begin
-  for p in select policyname from pg_policies
-    where schemaname = 'public' and tablename = 'kinopolka_rooms'
-  loop
-    execute format('drop policy %I on public.kinopolka_rooms', p.policyname);
-  end loop;
-end
-$$;
+-- Remove only Kinopolka policies, preserving unrelated policies.
+drop policy if exists "kinopolka_room_token_read" on public.kinopolka_rooms;
+drop policy if exists "kinopolka_room_token_insert" on public.kinopolka_rooms;
+drop policy if exists "kinopolka_room_token_update" on public.kinopolka_rooms;
 
 create policy "kinopolka_room_token_read" on public.kinopolka_rooms
-  for select to anon, authenticated
-  using (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), ''));
+  for select to anon
+  using (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), '') and length(access_token) = 64);
 
 create policy "kinopolka_room_token_insert" on public.kinopolka_rooms
-  for insert to anon, authenticated
+  for insert to anon
   with check (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), '') and length(access_token) = 64);
 
 create policy "kinopolka_room_token_update" on public.kinopolka_rooms
-  for update to anon, authenticated
+  for update to anon
   using (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), ''))
   with check (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), '') and length(access_token) = 64);`;
 
