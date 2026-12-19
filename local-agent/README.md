@@ -21,7 +21,7 @@ The Python 3.11+ package includes:
 - Metadata request/draft contracts with strict output fields, size limits, room category allowlist, and public HTTPS URL validation.
 - Shared generation pipeline plus Ollama `/api/chat` JSON mode and GigaChat JSON response adapter.
 
-The room provider policy is a tested model. A separate SQL migration defines room-wide provider settings, the AI job queue, provider-attempt history, RLS policies, atomic claim leases, timeout handling, and RPCs for completion/failure. The outbound Supabase HTTP client and polling worker are now implemented in this branch. The migration is not applied to the live Supabase project, and the site dropdown/browser enqueue flow are still not implemented.
+The room provider policy is a tested model. A separate SQL migration defines room-wide provider settings, the AI job queue, provider-attempt history, RLS policies, atomic claim leases, timeout handling, and RPCs for completion/failure. The outbound Supabase HTTP client and polling worker are now implemented in this branch. The site now includes room-wide primary/fallback dropdowns, a manual task enqueue form, and a queue status/JSON draft preview. The migration is not applied to the live Supabase project.
 
 ## Windows quick start (local diagnostics)
 
@@ -46,7 +46,7 @@ The room provider policy is a tested model. A separate SQL migration defines roo
 
 Use `kinopolka-agent delete-gigachat-key` to remove the locally stored credential.
 
-## Queue worker (not yet enabled in the live room)
+## Queue worker (requires the queue migration)
 
 After the queue migration has been reviewed and applied, configure the Supabase values in `.env`:
 - `SUPABASE_URL`: project URL.
@@ -70,7 +70,7 @@ Keep `.env` private. It is ignored by Git. Never put GigaChat credentials or Sup
 
 - The queue SQL migration is prepared in PR #3 and has an isolated PostgreSQL smoke test; it has not been applied to the live Supabase project.
 - The Supabase HTTP client and polling worker are implemented but not ready for production use until the SQL migration is applied and the site can create jobs/settings.
-- No site dropdown or browser enqueue flow yet.
+- The site can configure room provider policy and enqueue title-based jobs after the queue migration is applied. Drafts are currently displayed as JSON for review; applying a draft into the media library is a separate follow-up.
 - The current A/B profile switcher in the website is a display/attribution choice, not authentication.
 - No Kinopoisk or broader metadata-source integration yet; that is intentionally deferred.
 - Generation currently creates a preliminary draft from the supplied title/URL context. It does not yet perform verified external metadata retrieval, so facts/posters may remain blank until source adapters are added.
