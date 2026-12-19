@@ -46,6 +46,7 @@ Add optional metadata autofill without making GitHub Pages host a backend or bin
 ### Phase 1 — agent foundation (started)
 - Installable Python package with config validation and provider interface.
 - Ollama local health/model discovery without generating content by default.
+- Shared metadata request/draft contracts with strict field allowlist, length limits, category allowlist, and public HTTPS URL validation.
 - GigaChat credential storage and API connectivity/model-list diagnostic with TLS verification.
 - Each agent can enable one or more local provider adapters; the room's primary/fallback policy is separate.
 - Add automated tests and GitHub Actions for configuration and provider policy.
