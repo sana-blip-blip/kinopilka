@@ -80,8 +80,8 @@ Add optional metadata autofill without making GitHub Pages host a backend or bin
 - Room has one primary and optional backups: **compatible**; policy module validates exactly one primary and unique ordered fallbacks.
 - One participant local, the other GigaChat: **compatible**; separate agents advertise different capabilities and keep their own credentials.
 - Paste a key once: **partially automated**; GigaChat key can be stored in Windows Credential Manager. Ollama/model download requires explicit user confirmation and hardware/disk checks.
-- Provider generation adapters are implemented locally; they remain opt-in and are not started automatically. Queue integration and site UI are still pending.
-- Queue worker now polls via outbound HTTPS and only claims jobs for locally enabled providers; it reads category keys from the shared room data and returns validated drafts. The site still cannot enqueue jobs or configure room policy, so the worker is not ready to start against the live room.
+- Provider generation adapters are implemented locally; they remain opt-in and are not started automatically. The queue client, worker, room policy UI, enqueue flow, queue status, and draft acceptance are implemented in PR #3.
+- Queue worker now polls via outbound HTTPS and only claims jobs for locally enabled providers; it reads category keys from the shared room data and returns validated drafts. The site can configure room policy and enqueue tasks. The worker must not be started against the live room until the SQL migration is applied.
 - Important limitation: current A/B profile switcher is not login/authentication and cannot safely enforce identity-level authorization.
 
 ## Decisions deferred
