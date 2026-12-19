@@ -17,6 +17,12 @@ class AgentConfig:
     enabled_providers: tuple[str, ...]
     ollama_base_url: str
     ollama_model: str | None = None
+    gigachat_model: str | None = None
+    supabase_url: str | None = None
+    supabase_publishable_key: str | None = None
+    room_id: str | None = None
+    room_token: str | None = None
+    agent_id: str | None = None
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> "AgentConfig":
@@ -36,7 +42,26 @@ class AgentConfig:
         base_url = values.get("OLLAMA_BASE_URL", "http://127.0.0.1:11434").strip().rstrip("/")
         _validate_local_ollama_url(base_url)
         model = values.get("OLLAMA_MODEL", "").strip() or None
-        return cls(profile_id, providers, base_url, model)
+        gigachat_model = values.get("GIGACHAT_MODEL", "").strip() or None
+        supabase_url = values.get("SUPABASE_URL", "").strip().rstrip("/") or None
+        publishable_key = values.get("SUPABASE_PUBLISHABLE_KEY", "").strip() or None
+        room_id = values.get("KINOPOLKA_ROOM_ID", "").strip() or None
+        room_token = values.get("KINOPOLKA_ROOM_TOKEN", "").strip() or None
+        agent_id = values.get("KINOPOLKA_AGENT_ID", "").strip() or None
+        queue_values = (supabase_url, publishable_key, room_id, room_token, agent_id)
+        if any(queue_values) and not all(queue_values):
+            raise ConfigError("Queue setup requires SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, KINOPOLKA_ROOM_ID, KINOPOLKA_ROOM_TOKEN and KINOPOLKA_AGENT_ID")
+        if room_id and not __import__("re").fullmatch(r"[A-Za-z0-9_-]{2,64}", room_id):
+            raise ConfigError("KINOPOLKA_ROOM_ID has an invalid format")
+        if room_token and not __import__("re").fullmatch(r"[A-Fa-f0-9]{64}", room_token):
+            raise ConfigError("KINOPOLKA_ROOM_TOKEN must be 64 hexadecimal characters")
+        if agent_id and not __import__("re").fullmatch(r"[A-Za-z0-9_-]{8,80}", agent_id):
+            raise ConfigError("KINOPOLKA_AGENT_ID must be 8 to 80 letters, digits, '_' or '-'")
+        if supabase_url and not supabase_url.startswith("https://"):
+            raise ConfigError("SUPABASE_URL must use HTTPS")
+        if publishable_key and "service_role" in publishable_key.lower():
+            raise ConfigError("Do not use a Supabase service-role key in the local agent")
+        return cls(profile_id, providers, base_url, model, gigachat_model, supabase_url, publishable_key, room_id, room_token, agent_id)
 
 
 def _validate_local_ollama_url(value: str) -> None:
