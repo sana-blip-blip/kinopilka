@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import json
 import sys
 from pathlib import Path
 
@@ -21,11 +22,21 @@ def main() -> None:
         choices=["setup", "doctor", "run-worker", "set-gigachat-key", "delete-gigachat-key"],
         help="Check configured providers or manage the local GigaChat credential",
     )
+    parser.add_argument("--config-file", default="", help="Private room config JSON downloaded from Kinopolka")
     args = parser.parse_args()
     load_dotenv()
     if args.command == "setup":
         env_path = Path.cwd() / ".env"
         print("Настройка локального агента Kinopolka. Секреты не попадут в GitHub.")
+        room_values = {}
+        if args.config_file:
+            try:
+                room_values = json.loads(Path(args.config_file).read_text(encoding="utf-8"))
+                if not isinstance(room_values, dict):
+                    raise ValueError("config must be an object")
+            except (OSError, ValueError, UnicodeDecodeError) as exc:
+                print(f"Не удалось прочитать конфигурацию комнаты ({type(exc).__name__}).", file=sys.stderr)
+                raise SystemExit(2)
         profile = input("Локальный профиль A/B [A]: ").strip().upper() or "A"
         if profile not in {"A", "B"}:
             print("Профиль должен быть A или B.", file=sys.stderr)
@@ -41,10 +52,10 @@ def main() -> None:
             "OLLAMA_BASE_URL": input("Ollama URL [http://127.0.0.1:11434]: ").strip() or "http://127.0.0.1:11434",
             "OLLAMA_MODEL": input("Имя установленной модели Ollama (если используется): ").strip(),
             "GIGACHAT_MODEL": input("Имя модели GigaChat (если используется): ").strip(),
-            "SUPABASE_URL": input("Supabase Project URL: ").strip(),
-            "SUPABASE_PUBLISHABLE_KEY": getpass.getpass("Supabase publishable/anon key (ввод скрыт): ").strip(),
-            "KINOPOLKA_ROOM_ID": input("Код комнаты Kinopolka: ").strip(),
-            "KINOPOLKA_ROOM_TOKEN": getpass.getpass("Токен комнаты (ввод скрыт): ").strip(),
+            "SUPABASE_URL": str(room_values.get("supabase_url") or input("Supabase Project URL: ")).strip(),
+            "SUPABASE_PUBLISHABLE_KEY": str(room_values.get("publishable_key") or getpass.getpass("Supabase publishable/anon key (ввод скрыт): ")).strip(),
+            "KINOPOLKA_ROOM_ID": str(room_values.get("room_id") or input("Код комнаты Kinopolka: ")).strip(),
+            "KINOPOLKA_ROOM_TOKEN": str(room_values.get("room_token") or getpass.getpass("Токен комнаты (ввод скрыт): ")).strip(),
             "KINOPOLKA_AGENT_ID": input("Уникальный ID этого ПК [agent-pc-a]: ").strip() or "agent-pc-a",
         }
         try:
