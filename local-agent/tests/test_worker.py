@@ -12,7 +12,7 @@ class FakeQueue:
         self.failed = []
 
     def room_categories(self):
-        return {"movies", "series", "games"}
+        return {"movie", "series", "games"}
 
     def claim(self, agent_id, supported_providers):
         return self.job
@@ -48,13 +48,13 @@ def test_worker_completes_valid_draft(monkeypatch):
     monkeypatch.setattr(
         "kinopolka_agent.worker.generate_metadata_draft",
         lambda *args, **kwargs: MetadataDraft(
-            title="Arrival", category="movies", description="Science fiction",
+            title="Arrival", category="movie", description="Science fiction",
             duration="116 min", release_year=2016, poster_url=None,
         ),
     )
     assert worker.process_once() is True
     assert len(queue.completed) == 1
-    assert queue.completed[0][2]["category"] == "movies"
+    assert queue.completed[0][2]["category"] == "movie"
     assert queue.failed == []
 
 
