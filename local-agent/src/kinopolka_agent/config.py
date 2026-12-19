@@ -66,7 +66,7 @@ class AgentConfig:
             if (
                 parsed.scheme != "https"
                 or not host.endswith(".supabase.co")
-                or not re.fullmatch(r"[a-z0-9-]+\\.supabase\\.co", host)
+                or not re.fullmatch(r"[a-z0-9-]+\.supabase\.co", host)
                 or parsed.username or parsed.password or parsed.port
                 or parsed.path or parsed.query or parsed.fragment
             ):
@@ -84,6 +84,7 @@ def _validate_local_ollama_url(value: str) -> None:
         raise ConfigError("OLLAMA_BASE_URL must not contain credentials, query, or fragment")
     if parsed.path not in {"", "/"}:
         raise ConfigError("OLLAMA_BASE_URL must be an origin without a path")
+
 
 def _is_public_supabase_key(value: str) -> bool:
     if re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]{10,}", value):
