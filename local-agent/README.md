@@ -23,28 +23,31 @@ The Python 3.11+ package includes:
 
 The room provider policy is a tested model. A separate SQL migration defines room-wide provider settings, the AI job queue, provider-attempt history, RLS policies, atomic claim leases, timeout handling, and RPCs for completion/failure. The outbound Supabase HTTP client and polling worker are now implemented in this branch. The site now includes room-wide primary/fallback dropdowns, a manual task enqueue form, and a queue status/JSON draft preview. The migration is not applied to the live Supabase project.
 
-## Windows quick start (local diagnostics)
+## Windows quick start
 
-1. Install Python 3.11 or newer.
-2. Open PowerShell in this folder (`local-agent`).
-3. Create and activate a virtual environment:
-
-   ```powershell
-   py -3.11 -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   ```
-
-4. Install the local package:
+1. Install Python 3.11 or 3.12.
+2. Download/clone this repository and open PowerShell in `local-agent`.
+3. Run the one-command installer:
 
    ```powershell
-   python -m pip install -e ".[dev]"
+   Set-ExecutionPolicy -Scope Process Bypass
+   .\install.ps1
    ```
 
-5. Copy `.env.example` to `.env`. Set `KINOPOLKA_PROFILE_ID` to A or B and `KINOPOLKA_ENABLED_PROVIDERS` to the providers configured on this PC, e.g. `ollama,gigachat`.
-6. For GigaChat, run `kinopolka-agent set-gigachat-key`; hidden input saves the key to Windows Credential Manager. Then run `kinopolka-agent doctor`.
-7. Run `kinopolka-agent doctor` to check every locally enabled provider.
+4. The setup wizard asks for room connection values, local providers, and model names. If GigaChat is enabled, its API key is entered through hidden input and saved in Windows Credential Manager. Supabase room token and public key are stored in the local `.env` file, which is git-ignored.
+5. Check providers:
 
-Use `kinopolka-agent delete-gigachat-key` to remove the locally stored credential.
+   ```powershell
+   .\.venv\Scripts\kinopolka-agent.exe doctor
+   ```
+
+6. After the queue SQL migration has been applied to the Supabase project, start the worker:
+
+   ```powershell
+   .\.venv\Scripts\kinopolka-agent.exe run-worker
+   ```
+
+Use `.\.venv\Scripts\kinopolka-agent.exe delete-gigachat-key` to remove the locally stored credential.
 
 ## Queue worker (requires the queue migration)
 
