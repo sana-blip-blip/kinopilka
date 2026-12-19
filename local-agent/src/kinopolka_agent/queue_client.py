@@ -5,9 +5,9 @@ import re
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlparse
+from urllib.request import Request, urlopen
 
 from .config import _is_public_supabase_key
-from urllib.request import Request, urlopen
 
 
 class QueueClientError(RuntimeError):
