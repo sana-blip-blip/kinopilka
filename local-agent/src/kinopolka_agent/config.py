@@ -54,9 +54,9 @@ class AgentConfig:
             raise ConfigError("Queue setup requires SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, KINOPOLKA_ROOM_ID, KINOPOLKA_ROOM_TOKEN and KINOPOLKA_AGENT_ID")
         if room_id and not re.fullmatch(r"[A-Za-z0-9_-]{2,64}", room_id):
             raise ConfigError("KINOPOLKA_ROOM_ID has an invalid format")
-        if room_token and not __import__("re").fullmatch(r"[A-Fa-f0-9]{64}", room_token):
+        if room_token and not re.fullmatch(r"[A-Fa-f0-9]{64}", room_token):
             raise ConfigError("KINOPOLKA_ROOM_TOKEN must be 64 hexadecimal characters")
-        if agent_id and not __import__("re").fullmatch(r"[A-Za-z0-9_-]{8,80}", agent_id):
+        if agent_id and not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", agent_id):
             raise ConfigError("KINOPOLKA_AGENT_ID must be 8 to 80 letters, digits, '_' or '-'")
         if supabase_url and not supabase_url.startswith("https://"):
             raise ConfigError("SUPABASE_URL must use HTTPS")
