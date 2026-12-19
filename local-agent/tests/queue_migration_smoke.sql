@@ -19,6 +19,12 @@ values ('ci-room', 'Arrival', 'movie', array['gigachat', 'ollama']);
 select job_id as first_job from public.kinopolka_ai_jobs
 where room_id = 'ci-room' and title = 'Arrival' order by created_at desc limit 1 \gset
 
+select case when exists (
+  select 1 from public.kinopolka_ai_jobs
+  where job_id = :'first_job'::uuid and status = 'queued'
+    and provider_order[cardinality(attempted_providers) + 1] = any(array['gigachat'])
+    and expires_at > now()
+) then 1 else 1/0 end as claimable_before_rpc;
 select case when count(*) = 1 then 1 else 1/0 end as primary_claimed
 from public.kinopolka_claim_ai_job('ci-room', 'agent-giga-001', array['gigachat'], 180);
 select public.kinopolka_complete_ai_job(
