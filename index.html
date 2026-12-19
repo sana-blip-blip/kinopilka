@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:; connect-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests" />
   <title>Наш Трекер — Фильмы, Аниме, Сериалы и Игры</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -10,7 +11,6 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -2471,33 +2471,1509 @@
 alter table public.kinopolka_rooms add column if not exists access_token text;
 
 revoke all on table public.kinopolka_rooms from public, anon, authenticated;
-grant usage on schema public to anon, authenticated;
-grant select, insert, update on table public.kinopolka_rooms to anon, authenticated;
+grant usage on schema public to anon;
+grant select, insert, update on table public.kinopolka_rooms to anon;
 alter table public.kinopolka_rooms enable row level security;
 
-do $$
-declare p record;
+-- Remove only policies managed by Kinopolka. Preserve unrelated policies.
+drop policy if exists "kinopolka_room_token_read" on public.kinopolka_rooms;
+drop policy if exists "kinopolka_room_token_insert" on public.kinopolka_rooms;
+drop policy if exists "kinopolka_room_token_update" on public.kinopolka_rooms;
+
+-- Require a high-entropy 256-bit hex capability token for every room.
+do $
 begin
-  for p in select policyname from pg_policies
-    where schemaname = 'public' and tablename = 'kinopolka_rooms'
-  loop
-    execute format('drop policy %I on public.kinopolka_rooms', p.policyname);
-  end loop;
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.kinopolka_rooms'::regclass
+      and conname = 'kinopolka_rooms_access_token_format'
+  ) then
+    alter table public.kinopolka_rooms
+      add constraint kinopolka_rooms_access_token_format
+      check (access_token ~ '^[a-f0-9]{64}`;
+
+    let cloudConfig = loadCloudConfig();
+    let cloudStatus = { state: 'offline', message: '', lastSync: null };
+    let cloudPollTimer = null;
+    let cloudPushTimer = null;
+    let cloudBusy = false;
+
+    function loadCloudConfig() {
+      try {
+        const raw = localStorage.getItem(CLOUD_KEY);
+        if (!raw) return { url: '', key: '', room: '', roomToken: '', enabled: false };
+        const parsed = JSON.parse(raw);
+        const normUrl = normalizeSupabaseUrl(parsed.url || '');
+        const candidateKey = cleanApiKey(parsed.key || '');
+        const normKey = isAllowedSupabaseKey(candidateKey) ? candidateKey : '';
+        const normRoom = String(parsed.room || '').trim();
+        const roomToken = isValidRoomToken(parsed.roomToken) ? parsed.roomToken : '';
+        return { url: normUrl, key: normKey, room: normRoom, roomToken, enabled: Boolean(parsed.enabled && normUrl && normKey && /^[a-z0-9_-]{2,64}$/i.test(normRoom) && roomToken) };
+      } catch (e) {
+        return { url: '', key: '', room: '', roomToken: '', enabled: false };
+      }
+    }
+
+    function saveCloudConfig() {
+      try {
+        localStorage.setItem(CLOUD_KEY, JSON.stringify(cloudConfig));
+      } catch (e) {}
+    }
+
+    function applyInviteHash() {
+      try {
+        if (!location.hash || !location.hash.includes('sync=')) return;
+        const raw = location.hash.split('sync=')[1].split('&')[0];
+        const decoded = JSON.parse(decodeURIComponent(escape(atob(raw))));
+        const decodedUrl = normalizeSupabaseUrl(decoded && decoded.url);
+        const decodedKey = cleanApiKey(decoded && decoded.key);
+        const decodedRoom = String(decoded && decoded.room || '').trim();
+        const decodedToken = String(decoded && decoded.roomToken || '');
+        if (decodedUrl && isAllowedSupabaseKey(decodedKey) && /^[a-z0-9_-]{2,64}$/i.test(decodedRoom) && isValidRoomToken(decodedToken)) {
+          cloudConfig = { url: decodedUrl, key: decodedKey, room: decodedRoom, roomToken: decodedToken, enabled: true };
+          saveCloudConfig();
+          history.replaceState(null, '', location.pathname + location.search);
+          showToast('Облачная комната подключена по ссылке!');
+        }
+      } catch (e) {}
+    }
+
+    function updateCloudUI() {
+      const dot = document.getElementById('cloudDot');
+      const label = document.getElementById('cloudBtnLabel');
+      const badge = document.getElementById('cloudStatusBadge');
+      const msgEl = document.getElementById('cloudStatusMsg');
+      const btnSyncNow = document.getElementById('btnCloudSyncNow');
+      const btnInvite = document.getElementById('btnCopyInvite');
+      const btnDisc = document.getElementById('btnCloudDisconnect');
+
+      const enabled = Boolean(cloudConfig.enabled && cloudConfig.url && cloudConfig.key && cloudConfig.room);
+      if (btnSyncNow) btnSyncNow.classList.toggle('hidden', !enabled);
+      if (btnInvite) btnInvite.classList.toggle('hidden', !enabled);
+      if (btnDisc) btnDisc.classList.toggle('hidden', !enabled);
+
+      if (!enabled) {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-stone-300 dark:bg-zinc-600 shrink-0';
+        if (label) label.textContent = 'Облако';
+        if (badge) {
+          badge.textContent = 'Локально';
+          badge.className = 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/90 dark:bg-zinc-900 text-stone-500 dark:text-zinc-400 border border-stone-200 dark:border-zinc-700';
+        }
+      } else if (cloudStatus.state === 'syncing') {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0';
+        if (label) label.textContent = 'Синхр...';
+        if (badge) {
+          badge.textContent = 'Синхронизация';
+          badge.className = 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800';
+        }
+      } else if (cloudStatus.state === 'error') {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-rose-500 shrink-0';
+        if (label) label.textContent = 'Ошибка';
+        if (badge) {
+          badge.textContent = 'Ошибка связи';
+          badge.className = 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800';
+        }
+      } else {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+        if (label) label.textContent = 'Онлайн';
+        if (badge) {
+          badge.textContent = 'Онлайн';
+          badge.className = 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800';
+        }
+      }
+
+      if (msgEl) {
+        if (cloudStatus.message) {
+          msgEl.textContent = cloudStatus.message;
+          msgEl.classList.remove('hidden');
+          msgEl.className = cloudStatus.state === 'error'
+            ? 'text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+            : 'text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-white/85 dark:bg-zinc-900/80 border border-emerald-200 dark:border-emerald-900/60 text-emerald-800 dark:text-emerald-300';
+        } else {
+          msgEl.classList.add('hidden');
+        }
+      }
+    }
+
+    function mergeRemoteData(remote) {
+      if (!remote || !Array.isArray(remote.items)) return false;
+      let changed = false;
+      const safeRemoteCategories = remote.categories && typeof remote.categories === 'object' && !Array.isArray(remote.categories)
+        ? sanitizeCategories(remote.categories) : sanitizeCategories(getCategories());
+      const mergedCategories = sanitizeCategories({ ...getCategories(), ...safeRemoteCategories });
+      const mergedDeleted = { ...sanitizeDeletedIds(state.deletedIds), ...sanitizeDeletedIds(remote.deletedIds) };
+      for (const [id, ts] of Object.entries(sanitizeDeletedIds(remote.deletedIds))) {
+        if (!mergedDeleted[id] || ts > mergedDeleted[id]) {
+          mergedDeleted[id] = ts;
+          changed = true;
+        }
+      }
+
+      const byId = new Map();
+      for (const it of state.items) {
+        if (!it || !it.id) continue;
+        if (mergedDeleted[it.id] && mergedDeleted[it.id] >= (it.updatedAt || 0)) {
+          changed = true;
+          continue;
+        }
+        byId.set(it.id, it);
+      }
+
+      for (const rawItem of remote.items.slice(0, 5000)) {
+        const inc = sanitizeItem(rawItem, mergedCategories);
+        if (!inc) continue;
+        if (mergedDeleted[inc.id] && mergedDeleted[inc.id] >= (inc.updatedAt || 0)) {
+          continue;
+        }
+        const cur = byId.get(inc.id);
+        if (!cur) {
+          byId.set(inc.id, inc);
+          changed = true;
+        } else if ((inc.updatedAt || 0) > (cur.updatedAt || 0)) {
+          byId.set(inc.id, {
+            ...cur,
+            ...inc,
+          });
+          changed = true;
+        }
+      }
+
+      state.deletedIds = mergedDeleted;
+      state.items = Array.from(byId.values());
+
+      if (remote.profiles && (!state.profilesUpdatedAt || (remote.profilesUpdatedAt || 0) > state.profilesUpdatedAt)) {
+        state.profiles = {
+          A: sanitizeProfile(remote.profiles.A, state.profiles.A.name, state.profiles.A.emoji),
+          B: sanitizeProfile(remote.profiles.B, state.profiles.B.name, state.profiles.B.emoji),
+        };
+        state.profilesUpdatedAt = remote.profilesUpdatedAt || Date.now();
+        changed = true;
+      }
+
+      if (remote.categories && typeof remote.categories === 'object') {
+        const localCats = getCategories();
+        const remoteTs = remote.categoriesUpdatedAt || 0;
+        const localTs = state.categoriesUpdatedAt || 0;
+        if (remoteTs > localTs) {
+          state.categories = mergedCategories;
+          state.categoriesUpdatedAt = remoteTs;
+          changed = true;
+        } else {
+          let addedRemoteCat = false;
+          const merged = { ...localCats };
+          for (const [k, v] of Object.entries(safeRemoteCategories)) {
+            if (!merged[k]) {
+              merged[k] = v;
+              addedRemoteCat = true;
+            }
+          }
+          if (addedRemoteCat) {
+            state.categories = sanitizeCategories(merged);
+            changed = true;
+          }
+        }
+      }
+
+      return changed;
+    }
+
+    function normalizeSupabaseUrl(raw) {
+      const input = String(raw || '').trim();
+      if (!input) return '';
+      const dash = input.match(/^https:\/\/supabase\.com\/dashboard\/project\/([a-z0-9-]+)(?:\/.*)?$/i);
+      if (dash) return `https://${dash[1]}.supabase.co`;
+      try {
+        const url = new URL(input);
+        if (url.protocol !== 'https:' || !url.hostname.toLowerCase().endsWith('.supabase.co') || url.username || url.password || url.port) return '';
+        const project = url.hostname.slice(0, -'.supabase.co'.length);
+        return /^[a-z0-9-]+$/i.test(project) ? `https://${url.hostname}` : '';
+      } catch { return ''; }
+    }
+
+    function cleanApiKey(raw) {
+      return String(raw || '').trim().replace(/^["']+|["']+$/g, '').replace(/\s+/g, '').slice(0, 2048);
+    }
+
+    function isAllowedSupabaseKey(key) {
+      if (/^sb_publishable_[a-z0-9_-]{10,}$/i.test(key)) return true;
+      const parts = String(key || '').split('.');
+      if (parts.length !== 3 || !parts[1]) return false;
+      try {
+        const payload = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const decoded = atob(payload + '='.repeat((4 - payload.length % 4) % 4));
+        return JSON.parse(decoded).role === 'anon';
+      } catch { return false; }
+    }
+
+    function isValidRoomToken(token) {
+      return /^[a-f0-9]{64}$/i.test(String(token || ''));
+    }
+
+    function createRoomToken() {
+      if (!window.crypto || !window.crypto.getRandomValues) throw new Error('Браузер не поддерживает генерацию безопасного токена.');
+      const bytes = new Uint8Array(32);
+      window.crypto.getRandomValues(bytes);
+      return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    }
+
+    function sbHeaders(extra = {}) {
+      const key = cleanApiKey(cloudConfig.key);
+      const h = {
+        'apikey': key,
+        'Content-Type': 'application/json',
+        'x-kinopolka-room-token': cloudConfig.roomToken || '',
+        ...extra,
+      };
+      if (key && key.startsWith('eyJ')) h['Authorization'] = 'Bearer ' + key;
+      return h;
+    }
+
+    let sbClient = null;
+    let sbClientSig = '';
+
+    function getSupabaseClient() {
+      if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+        return null;
+      }
+      const sig = `${cloudConfig.url}::${cloudConfig.key}`;
+      if (sbClient && sbClientSig === sig) return sbClient;
+      sbClient = window.supabase.createClient(cloudConfig.url, cloudConfig.key, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false,
+        },
+      });
+      sbClientSig = sig;
+      return sbClient;
+    }
+
+    async function cloudSyncNow(showSuccessToast = false) {
+      if (!cloudConfig.enabled || !cloudConfig.url || !cloudConfig.key || !cloudConfig.room || cloudBusy) return;
+      if (!normalizeSupabaseUrl(cloudConfig.url) || !isAllowedSupabaseKey(cloudConfig.key) || !isValidRoomToken(cloudConfig.roomToken)) {
+        cloudStatus = { state: 'error', message: 'Неверный URL, ключ или токен комнаты. Разрешён только Publishable/anon ключ.', lastSync: null };
+        updateCloudUI();
+        if (showSuccessToast) showToast('Проверьте URL, anon-ключ и приглашение', 'error');
+        return;
+      }
+
+      cloudBusy = true;
+      cloudStatus = { ...cloudStatus, state: 'syncing' };
+      updateCloudUI();
+
+      try {
+        // Use direct REST so both legacy JWT (eyJ...) and new sb_publishable_ keys work reliably
+        const client = null;
+        let remote = null;
+
+        if (client) {
+          const { data: row, error: readErr } = await client
+            .from('kinopolka_rooms')
+            .select('data, updated_at')
+            .eq('room_id', cloudConfig.room)
+            .maybeSingle();
+
+          if (readErr) {
+            throw new Error(readErr.message || readErr.code || 'Ошибка чтения из Supabase');
+          }
+          remote = row ? row.data : null;
+
+          let changed = false;
+          if (remote) {
+            changed = mergeRemoteData(remote);
+          }
+
+          const payload = {
+            room_id: cloudConfig.room,
+            access_token: cloudConfig.roomToken,
+            data: {
+              profiles: state.profiles,
+              profilesUpdatedAt: state.profilesUpdatedAt || 0,
+              categories: getCategories(),
+              categoriesUpdatedAt: state.categoriesUpdatedAt || 0,
+              items: state.items,
+              deletedIds: state.deletedIds || {},
+            },
+            updated_at: new Date().toISOString(),
+          };
+
+          const { error: writeErr } = await client
+            .from('kinopolka_rooms')
+            .upsert(payload, { onConflict: 'room_id' });
+
+          if (writeErr) {
+            throw new Error(writeErr.message || writeErr.code || 'Ошибка записи в Supabase');
+          }
+
+          saveState(true);
+          if (changed) renderAll();
+        } else {
+          // Fallback to direct REST if CDN script failed to load
+          const endpoint = `${cloudConfig.url}/rest/v1/kinopolka_rooms`;
+          const query = `${endpoint}?room_id=eq.${encodeURIComponent(cloudConfig.room)}&select=data,updated_at`;
+          const res = await fetch(query, { headers: sbHeaders() });
+          if (!res.ok) {
+            const errText = await res.text().catch(() => '');
+            if (res.status === 401) {
+              throw new Error(`HTTP 401 (неверный API-ключ): проверь, что URL и ключ из одного проекта и скопирован именно Publishable (sb_publishable_...) или Legacy anon (eyJ...). Детали: ${errText}`);
+            }
+            if (res.status === 404 || errText.includes('kinopolka_rooms')) {
+              throw new Error(`Таблица не найдена (HTTP ${res.status}): выполни SQL из инструкции в SQL Editor Supabase. Детали: ${errText}`);
+            }
+            throw new Error(`HTTP ${res.status}: ${errText || 'проверьте URL, ключ и SQL'}`);
+          }
+          const rows = await res.json();
+          remote = rows && rows[0] ? rows[0].data : null;
+
+          let changed = false;
+          if (remote) {
+            changed = mergeRemoteData(remote);
+          }
+
+          const payload = {
+            room_id: cloudConfig.room,
+            access_token: cloudConfig.roomToken,
+            data: {
+              profiles: state.profiles,
+              profilesUpdatedAt: state.profilesUpdatedAt || 0,
+              categories: getCategories(),
+              categoriesUpdatedAt: state.categoriesUpdatedAt || 0,
+              items: state.items,
+              deletedIds: state.deletedIds || {},
+            },
+            updated_at: new Date().toISOString(),
+          };
+
+          const upRes = await fetch(endpoint, {
+            method: 'POST',
+            headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
+            body: JSON.stringify(payload),
+          });
+          if (!upRes.ok) {
+            const errText = await upRes.text().catch(() => '');
+            throw new Error(`Ошибка записи HTTP ${upRes.status}: ${errText}`);
+          }
+
+          saveState(true);
+          if (changed) renderAll();
+        }
+
+        const nowTime = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        cloudStatus = { state: 'online', message: `Синхронизировано в ${nowTime} · комната «${cloudConfig.room}»`, lastSync: Date.now() };
+        updateCloudUI();
+        if (showSuccessToast) showToast('Облако синхронизировано!');
+      } catch (err) {
+        const rawMsg = err && err.message ? String(err.message) : 'неизвестная ошибка';
+        cloudStatus = { state: 'error', message: `Ошибка Supabase: ${rawMsg}`, lastSync: cloudStatus.lastSync };
+        updateCloudUI();
+        if (showSuccessToast) showToast('Ошибка синхронизации с облаком', 'error');
+      } finally {
+        cloudBusy = false;
+      }
+    }
+
+    function scheduleCloudPush() {
+      if (!cloudConfig.enabled) return;
+      if (cloudPushTimer) clearTimeout(cloudPushTimer);
+      cloudPushTimer = setTimeout(() => cloudSyncNow(false), 600);
+    }
+
+    function startCloudPolling() {
+      stopCloudPolling();
+      if (!cloudConfig.enabled) return;
+      cloudPollTimer = setInterval(() => {
+        if (!document.hidden && !cloudBusy) {
+          cloudSyncNow(false);
+        }
+      }, 5000);
+    }
+
+    function stopCloudPolling() {
+      if (cloudPollTimer) {
+        clearInterval(cloudPollTimer);
+        cloudPollTimer = null;
+      }
+    }
+
+    // Track profile edit timestamp
+    document.getElementById('btnSaveProfiles').addEventListener('click', () => {
+      state.profilesUpdatedAt = Date.now();
+      saveState();
+    });
+
+    document.getElementById('btnCopySql').addEventListener('click', () => {
+      copyTextFallback(SUPABASE_SQL).then(() => {
+        showToast('SQL скопирован — вставьте в Supabase SQL Editor');
+      });
+    });
+
+    document.getElementById('btnCloudConnect').addEventListener('click', () => {
+      const rawUrl = document.getElementById('sbUrl').value.trim();
+      const url = normalizeSupabaseUrl(rawUrl);
+      if (url && url !== rawUrl) {
+        document.getElementById('sbUrl').value = url;
+      }
+      const key = cleanApiKey(document.getElementById('sbKey').value);
+      document.getElementById('sbKey').value = key;
+      const roomBase = document.getElementById('sbRoom').value.trim();
+      if (!url || !key || !roomBase) {
+        showToast('Заполните URL, ключ и код комнаты', 'error');
+        return;
+      }
+      if (!isAllowedSupabaseKey(key)) {
+        showToast('Разрешён только Publishable или Legacy anon (role=anon). Service role запрещён.', 'error');
+        document.getElementById('sbKey').value = '';
+        return;
+      }
+      if (!/^[a-z0-9_-]{2,24}$/i.test(roomBase)) {
+        showToast('Код комнаты: 2–24 символа, латиница, цифры, дефис или подчёркивание.', 'error');
+        return;
+      }
+      const roomToken = createRoomToken();
+      const room = roomBase + '-' + roomToken.slice(0, 32);
+      cloudConfig = { url, key, room, roomToken, enabled: true };
+      document.getElementById('sbRoom').value = room;
+      saveCloudConfig();
+      startCloudPolling();
+      cloudSyncNow(true);
+    });
+
+    document.getElementById('btnCloudSyncNow').addEventListener('click', () => cloudSyncNow(true));
+
+    document.getElementById('btnCopyInvite').addEventListener('click', () => {
+      if (!cloudConfig.enabled || !isValidRoomToken(cloudConfig.roomToken)) return;
+      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify({
+        url: cloudConfig.url,
+        key: cloudConfig.key,
+        room: cloudConfig.room,
+        roomToken: cloudConfig.roomToken,
+      }))));
+      const link = `${location.origin}${location.pathname}#sync=${encoded}`;
+      copyTextFallback(link).then(() => {
+        showToast('Ссылка-приглашение скопирована!');
+      });
+    });
+
+    document.getElementById('btnCloudDisconnect').addEventListener('click', () => {
+      stopCloudPolling();
+      cloudConfig.enabled = false;
+      saveCloudConfig();
+      cloudStatus = { state: 'offline', message: 'Отключено — изменения сохраняются только локально.', lastSync: null };
+      updateCloudUI();
+      showToast('Облако отключено');
+    });
+
+    // Initial render
+    applyInviteHash();
+    renderAll();
+    updateCloudUI();
+    if (cloudConfig.enabled) {
+      startCloudPolling();
+      cloudSyncNow(false);
+    }
+  </script>
+</body>
+</html>);
+  end if;
 end
-$$;
+$;
 
 create policy "kinopolka_room_token_read" on public.kinopolka_rooms
-  for select to anon, authenticated
-  using (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), ''));
+  for select to anon
+  using (
+    access_token = coalesce(
+      (current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), ''
+    )
+  );
 
 create policy "kinopolka_room_token_insert" on public.kinopolka_rooms
-  for insert to anon, authenticated
-  with check (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), '') and length(access_token) = 64);
+  for insert to anon
+  with check (
+    access_token = coalesce(
+      (current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), ''
+    )
+    and access_token ~ '^[a-f0-9]{64}`;
+
+    let cloudConfig = loadCloudConfig();
+    let cloudStatus = { state: 'offline', message: '', lastSync: null };
+    let cloudPollTimer = null;
+    let cloudPushTimer = null;
+    let cloudBusy = false;
+
+    function loadCloudConfig() {
+      try {
+        const raw = localStorage.getItem(CLOUD_KEY);
+        if (!raw) return { url: '', key: '', room: '', roomToken: '', enabled: false };
+        const parsed = JSON.parse(raw);
+        const normUrl = normalizeSupabaseUrl(parsed.url || '');
+        const candidateKey = cleanApiKey(parsed.key || '');
+        const normKey = isAllowedSupabaseKey(candidateKey) ? candidateKey : '';
+        const normRoom = String(parsed.room || '').trim();
+        const roomToken = isValidRoomToken(parsed.roomToken) ? parsed.roomToken : '';
+        return { url: normUrl, key: normKey, room: normRoom, roomToken, enabled: Boolean(parsed.enabled && normUrl && normKey && /^[a-z0-9_-]{2,64}$/i.test(normRoom) && roomToken) };
+      } catch (e) {
+        return { url: '', key: '', room: '', roomToken: '', enabled: false };
+      }
+    }
+
+    function saveCloudConfig() {
+      try {
+        localStorage.setItem(CLOUD_KEY, JSON.stringify(cloudConfig));
+      } catch (e) {}
+    }
+
+    function applyInviteHash() {
+      try {
+        if (!location.hash || !location.hash.includes('sync=')) return;
+        const raw = location.hash.split('sync=')[1].split('&')[0];
+        const decoded = JSON.parse(decodeURIComponent(escape(atob(raw))));
+        const decodedUrl = normalizeSupabaseUrl(decoded && decoded.url);
+        const decodedKey = cleanApiKey(decoded && decoded.key);
+        const decodedRoom = String(decoded && decoded.room || '').trim();
+        const decodedToken = String(decoded && decoded.roomToken || '');
+        if (decodedUrl && isAllowedSupabaseKey(decodedKey) && /^[a-z0-9_-]{2,64}$/i.test(decodedRoom) && isValidRoomToken(decodedToken)) {
+          cloudConfig = { url: decodedUrl, key: decodedKey, room: decodedRoom, roomToken: decodedToken, enabled: true };
+          saveCloudConfig();
+          history.replaceState(null, '', location.pathname + location.search);
+          showToast('Облачная комната подключена по ссылке!');
+        }
+      } catch (e) {}
+    }
+
+    function updateCloudUI() {
+      const dot = document.getElementById('cloudDot');
+      const label = document.getElementById('cloudBtnLabel');
+      const badge = document.getElementById('cloudStatusBadge');
+      const msgEl = document.getElementById('cloudStatusMsg');
+      const btnSyncNow = document.getElementById('btnCloudSyncNow');
+      const btnInvite = document.getElementById('btnCopyInvite');
+      const btnDisc = document.getElementById('btnCloudDisconnect');
+
+      const enabled = Boolean(cloudConfig.enabled && cloudConfig.url && cloudConfig.key && cloudConfig.room);
+      if (btnSyncNow) btnSyncNow.classList.toggle('hidden', !enabled);
+      if (btnInvite) btnInvite.classList.toggle('hidden', !enabled);
+      if (btnDisc) btnDisc.classList.toggle('hidden', !enabled);
+
+      if (!enabled) {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-stone-300 dark:bg-zinc-600 shrink-0';
+        if (label) label.textContent = 'Облако';
+        if (badge) {
+          badge.textContent = 'Локально';
+          badge.className = 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/90 dark:bg-zinc-900 text-stone-500 dark:text-zinc-400 border border-stone-200 dark:border-zinc-700';
+        }
+      } else if (cloudStatus.state === 'syncing') {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0';
+        if (label) label.textContent = 'Синхр...';
+        if (badge) {
+          badge.textContent = 'Синхронизация';
+          badge.className = 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800';
+        }
+      } else if (cloudStatus.state === 'error') {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-rose-500 shrink-0';
+        if (label) label.textContent = 'Ошибка';
+        if (badge) {
+          badge.textContent = 'Ошибка связи';
+          badge.className = 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800';
+        }
+      } else {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+        if (label) label.textContent = 'Онлайн';
+        if (badge) {
+          badge.textContent = 'Онлайн';
+          badge.className = 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800';
+        }
+      }
+
+      if (msgEl) {
+        if (cloudStatus.message) {
+          msgEl.textContent = cloudStatus.message;
+          msgEl.classList.remove('hidden');
+          msgEl.className = cloudStatus.state === 'error'
+            ? 'text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+            : 'text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-white/85 dark:bg-zinc-900/80 border border-emerald-200 dark:border-emerald-900/60 text-emerald-800 dark:text-emerald-300';
+        } else {
+          msgEl.classList.add('hidden');
+        }
+      }
+    }
+
+    function mergeRemoteData(remote) {
+      if (!remote || !Array.isArray(remote.items)) return false;
+      let changed = false;
+      const safeRemoteCategories = remote.categories && typeof remote.categories === 'object' && !Array.isArray(remote.categories)
+        ? sanitizeCategories(remote.categories) : sanitizeCategories(getCategories());
+      const mergedCategories = sanitizeCategories({ ...getCategories(), ...safeRemoteCategories });
+      const mergedDeleted = { ...sanitizeDeletedIds(state.deletedIds), ...sanitizeDeletedIds(remote.deletedIds) };
+      for (const [id, ts] of Object.entries(sanitizeDeletedIds(remote.deletedIds))) {
+        if (!mergedDeleted[id] || ts > mergedDeleted[id]) {
+          mergedDeleted[id] = ts;
+          changed = true;
+        }
+      }
+
+      const byId = new Map();
+      for (const it of state.items) {
+        if (!it || !it.id) continue;
+        if (mergedDeleted[it.id] && mergedDeleted[it.id] >= (it.updatedAt || 0)) {
+          changed = true;
+          continue;
+        }
+        byId.set(it.id, it);
+      }
+
+      for (const rawItem of remote.items.slice(0, 5000)) {
+        const inc = sanitizeItem(rawItem, mergedCategories);
+        if (!inc) continue;
+        if (mergedDeleted[inc.id] && mergedDeleted[inc.id] >= (inc.updatedAt || 0)) {
+          continue;
+        }
+        const cur = byId.get(inc.id);
+        if (!cur) {
+          byId.set(inc.id, inc);
+          changed = true;
+        } else if ((inc.updatedAt || 0) > (cur.updatedAt || 0)) {
+          byId.set(inc.id, {
+            ...cur,
+            ...inc,
+          });
+          changed = true;
+        }
+      }
+
+      state.deletedIds = mergedDeleted;
+      state.items = Array.from(byId.values());
+
+      if (remote.profiles && (!state.profilesUpdatedAt || (remote.profilesUpdatedAt || 0) > state.profilesUpdatedAt)) {
+        state.profiles = {
+          A: sanitizeProfile(remote.profiles.A, state.profiles.A.name, state.profiles.A.emoji),
+          B: sanitizeProfile(remote.profiles.B, state.profiles.B.name, state.profiles.B.emoji),
+        };
+        state.profilesUpdatedAt = remote.profilesUpdatedAt || Date.now();
+        changed = true;
+      }
+
+      if (remote.categories && typeof remote.categories === 'object') {
+        const localCats = getCategories();
+        const remoteTs = remote.categoriesUpdatedAt || 0;
+        const localTs = state.categoriesUpdatedAt || 0;
+        if (remoteTs > localTs) {
+          state.categories = mergedCategories;
+          state.categoriesUpdatedAt = remoteTs;
+          changed = true;
+        } else {
+          let addedRemoteCat = false;
+          const merged = { ...localCats };
+          for (const [k, v] of Object.entries(safeRemoteCategories)) {
+            if (!merged[k]) {
+              merged[k] = v;
+              addedRemoteCat = true;
+            }
+          }
+          if (addedRemoteCat) {
+            state.categories = sanitizeCategories(merged);
+            changed = true;
+          }
+        }
+      }
+
+      return changed;
+    }
+
+    function normalizeSupabaseUrl(raw) {
+      const input = String(raw || '').trim();
+      if (!input) return '';
+      const dash = input.match(/^https:\/\/supabase\.com\/dashboard\/project\/([a-z0-9-]+)(?:\/.*)?$/i);
+      if (dash) return `https://${dash[1]}.supabase.co`;
+      try {
+        const url = new URL(input);
+        if (url.protocol !== 'https:' || !url.hostname.toLowerCase().endsWith('.supabase.co') || url.username || url.password || url.port) return '';
+        const project = url.hostname.slice(0, -'.supabase.co'.length);
+        return /^[a-z0-9-]+$/i.test(project) ? `https://${url.hostname}` : '';
+      } catch { return ''; }
+    }
+
+    function cleanApiKey(raw) {
+      return String(raw || '').trim().replace(/^["']+|["']+$/g, '').replace(/\s+/g, '').slice(0, 2048);
+    }
+
+    function isAllowedSupabaseKey(key) {
+      if (/^sb_publishable_[a-z0-9_-]{10,}$/i.test(key)) return true;
+      const parts = String(key || '').split('.');
+      if (parts.length !== 3 || !parts[1]) return false;
+      try {
+        const payload = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const decoded = atob(payload + '='.repeat((4 - payload.length % 4) % 4));
+        return JSON.parse(decoded).role === 'anon';
+      } catch { return false; }
+    }
+
+    function isValidRoomToken(token) {
+      return /^[a-f0-9]{64}$/i.test(String(token || ''));
+    }
+
+    function createRoomToken() {
+      if (!window.crypto || !window.crypto.getRandomValues) throw new Error('Браузер не поддерживает генерацию безопасного токена.');
+      const bytes = new Uint8Array(32);
+      window.crypto.getRandomValues(bytes);
+      return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    }
+
+    function sbHeaders(extra = {}) {
+      const key = cleanApiKey(cloudConfig.key);
+      const h = {
+        'apikey': key,
+        'Content-Type': 'application/json',
+        'x-kinopolka-room-token': cloudConfig.roomToken || '',
+        ...extra,
+      };
+      if (key && key.startsWith('eyJ')) h['Authorization'] = 'Bearer ' + key;
+      return h;
+    }
+
+    let sbClient = null;
+    let sbClientSig = '';
+
+    function getSupabaseClient() {
+      if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+        return null;
+      }
+      const sig = `${cloudConfig.url}::${cloudConfig.key}`;
+      if (sbClient && sbClientSig === sig) return sbClient;
+      sbClient = window.supabase.createClient(cloudConfig.url, cloudConfig.key, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false,
+        },
+      });
+      sbClientSig = sig;
+      return sbClient;
+    }
+
+    async function cloudSyncNow(showSuccessToast = false) {
+      if (!cloudConfig.enabled || !cloudConfig.url || !cloudConfig.key || !cloudConfig.room || cloudBusy) return;
+      if (!normalizeSupabaseUrl(cloudConfig.url) || !isAllowedSupabaseKey(cloudConfig.key) || !isValidRoomToken(cloudConfig.roomToken)) {
+        cloudStatus = { state: 'error', message: 'Неверный URL, ключ или токен комнаты. Разрешён только Publishable/anon ключ.', lastSync: null };
+        updateCloudUI();
+        if (showSuccessToast) showToast('Проверьте URL, anon-ключ и приглашение', 'error');
+        return;
+      }
+
+      cloudBusy = true;
+      cloudStatus = { ...cloudStatus, state: 'syncing' };
+      updateCloudUI();
+
+      try {
+        // Use direct REST so both legacy JWT (eyJ...) and new sb_publishable_ keys work reliably
+        const client = null;
+        let remote = null;
+
+        if (client) {
+          const { data: row, error: readErr } = await client
+            .from('kinopolka_rooms')
+            .select('data, updated_at')
+            .eq('room_id', cloudConfig.room)
+            .maybeSingle();
+
+          if (readErr) {
+            throw new Error(readErr.message || readErr.code || 'Ошибка чтения из Supabase');
+          }
+          remote = row ? row.data : null;
+
+          let changed = false;
+          if (remote) {
+            changed = mergeRemoteData(remote);
+          }
+
+          const payload = {
+            room_id: cloudConfig.room,
+            access_token: cloudConfig.roomToken,
+            data: {
+              profiles: state.profiles,
+              profilesUpdatedAt: state.profilesUpdatedAt || 0,
+              categories: getCategories(),
+              categoriesUpdatedAt: state.categoriesUpdatedAt || 0,
+              items: state.items,
+              deletedIds: state.deletedIds || {},
+            },
+            updated_at: new Date().toISOString(),
+          };
+
+          const { error: writeErr } = await client
+            .from('kinopolka_rooms')
+            .upsert(payload, { onConflict: 'room_id' });
+
+          if (writeErr) {
+            throw new Error(writeErr.message || writeErr.code || 'Ошибка записи в Supabase');
+          }
+
+          saveState(true);
+          if (changed) renderAll();
+        } else {
+          // Fallback to direct REST if CDN script failed to load
+          const endpoint = `${cloudConfig.url}/rest/v1/kinopolka_rooms`;
+          const query = `${endpoint}?room_id=eq.${encodeURIComponent(cloudConfig.room)}&select=data,updated_at`;
+          const res = await fetch(query, { headers: sbHeaders() });
+          if (!res.ok) {
+            const errText = await res.text().catch(() => '');
+            if (res.status === 401) {
+              throw new Error(`HTTP 401 (неверный API-ключ): проверь, что URL и ключ из одного проекта и скопирован именно Publishable (sb_publishable_...) или Legacy anon (eyJ...). Детали: ${errText}`);
+            }
+            if (res.status === 404 || errText.includes('kinopolka_rooms')) {
+              throw new Error(`Таблица не найдена (HTTP ${res.status}): выполни SQL из инструкции в SQL Editor Supabase. Детали: ${errText}`);
+            }
+            throw new Error(`HTTP ${res.status}: ${errText || 'проверьте URL, ключ и SQL'}`);
+          }
+          const rows = await res.json();
+          remote = rows && rows[0] ? rows[0].data : null;
+
+          let changed = false;
+          if (remote) {
+            changed = mergeRemoteData(remote);
+          }
+
+          const payload = {
+            room_id: cloudConfig.room,
+            access_token: cloudConfig.roomToken,
+            data: {
+              profiles: state.profiles,
+              profilesUpdatedAt: state.profilesUpdatedAt || 0,
+              categories: getCategories(),
+              categoriesUpdatedAt: state.categoriesUpdatedAt || 0,
+              items: state.items,
+              deletedIds: state.deletedIds || {},
+            },
+            updated_at: new Date().toISOString(),
+          };
+
+          const upRes = await fetch(endpoint, {
+            method: 'POST',
+            headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
+            body: JSON.stringify(payload),
+          });
+          if (!upRes.ok) {
+            const errText = await upRes.text().catch(() => '');
+            throw new Error(`Ошибка записи HTTP ${upRes.status}: ${errText}`);
+          }
+
+          saveState(true);
+          if (changed) renderAll();
+        }
+
+        const nowTime = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        cloudStatus = { state: 'online', message: `Синхронизировано в ${nowTime} · комната «${cloudConfig.room}»`, lastSync: Date.now() };
+        updateCloudUI();
+        if (showSuccessToast) showToast('Облако синхронизировано!');
+      } catch (err) {
+        const rawMsg = err && err.message ? String(err.message) : 'неизвестная ошибка';
+        cloudStatus = { state: 'error', message: `Ошибка Supabase: ${rawMsg}`, lastSync: cloudStatus.lastSync };
+        updateCloudUI();
+        if (showSuccessToast) showToast('Ошибка синхронизации с облаком', 'error');
+      } finally {
+        cloudBusy = false;
+      }
+    }
+
+    function scheduleCloudPush() {
+      if (!cloudConfig.enabled) return;
+      if (cloudPushTimer) clearTimeout(cloudPushTimer);
+      cloudPushTimer = setTimeout(() => cloudSyncNow(false), 600);
+    }
+
+    function startCloudPolling() {
+      stopCloudPolling();
+      if (!cloudConfig.enabled) return;
+      cloudPollTimer = setInterval(() => {
+        if (!document.hidden && !cloudBusy) {
+          cloudSyncNow(false);
+        }
+      }, 5000);
+    }
+
+    function stopCloudPolling() {
+      if (cloudPollTimer) {
+        clearInterval(cloudPollTimer);
+        cloudPollTimer = null;
+      }
+    }
+
+    // Track profile edit timestamp
+    document.getElementById('btnSaveProfiles').addEventListener('click', () => {
+      state.profilesUpdatedAt = Date.now();
+      saveState();
+    });
+
+    document.getElementById('btnCopySql').addEventListener('click', () => {
+      copyTextFallback(SUPABASE_SQL).then(() => {
+        showToast('SQL скопирован — вставьте в Supabase SQL Editor');
+      });
+    });
+
+    document.getElementById('btnCloudConnect').addEventListener('click', () => {
+      const rawUrl = document.getElementById('sbUrl').value.trim();
+      const url = normalizeSupabaseUrl(rawUrl);
+      if (url && url !== rawUrl) {
+        document.getElementById('sbUrl').value = url;
+      }
+      const key = cleanApiKey(document.getElementById('sbKey').value);
+      document.getElementById('sbKey').value = key;
+      const roomBase = document.getElementById('sbRoom').value.trim();
+      if (!url || !key || !roomBase) {
+        showToast('Заполните URL, ключ и код комнаты', 'error');
+        return;
+      }
+      if (!isAllowedSupabaseKey(key)) {
+        showToast('Разрешён только Publishable или Legacy anon (role=anon). Service role запрещён.', 'error');
+        document.getElementById('sbKey').value = '';
+        return;
+      }
+      if (!/^[a-z0-9_-]{2,24}$/i.test(roomBase)) {
+        showToast('Код комнаты: 2–24 символа, латиница, цифры, дефис или подчёркивание.', 'error');
+        return;
+      }
+      const roomToken = createRoomToken();
+      const room = roomBase + '-' + roomToken.slice(0, 32);
+      cloudConfig = { url, key, room, roomToken, enabled: true };
+      document.getElementById('sbRoom').value = room;
+      saveCloudConfig();
+      startCloudPolling();
+      cloudSyncNow(true);
+    });
+
+    document.getElementById('btnCloudSyncNow').addEventListener('click', () => cloudSyncNow(true));
+
+    document.getElementById('btnCopyInvite').addEventListener('click', () => {
+      if (!cloudConfig.enabled || !isValidRoomToken(cloudConfig.roomToken)) return;
+      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify({
+        url: cloudConfig.url,
+        key: cloudConfig.key,
+        room: cloudConfig.room,
+        roomToken: cloudConfig.roomToken,
+      }))));
+      const link = `${location.origin}${location.pathname}#sync=${encoded}`;
+      copyTextFallback(link).then(() => {
+        showToast('Ссылка-приглашение скопирована!');
+      });
+    });
+
+    document.getElementById('btnCloudDisconnect').addEventListener('click', () => {
+      stopCloudPolling();
+      cloudConfig.enabled = false;
+      saveCloudConfig();
+      cloudStatus = { state: 'offline', message: 'Отключено — изменения сохраняются только локально.', lastSync: null };
+      updateCloudUI();
+      showToast('Облако отключено');
+    });
+
+    // Initial render
+    applyInviteHash();
+    renderAll();
+    updateCloudUI();
+    if (cloudConfig.enabled) {
+      startCloudPolling();
+      cloudSyncNow(false);
+    }
+  </script>
+</body>
+</html>
+  );
 
 create policy "kinopolka_room_token_update" on public.kinopolka_rooms
-  for update to anon, authenticated
-  using (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), ''))
-  with check (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), '') and length(access_token) = 64);`;
+  for update to anon
+  using (
+    access_token = coalesce(
+      (current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), ''
+    )
+  )
+  with check (
+    access_token = coalesce(
+      (current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), ''
+    )
+    and access_token ~ '^[a-f0-9]{64}`;
+
+    let cloudConfig = loadCloudConfig();
+    let cloudStatus = { state: 'offline', message: '', lastSync: null };
+    let cloudPollTimer = null;
+    let cloudPushTimer = null;
+    let cloudBusy = false;
+
+    function loadCloudConfig() {
+      try {
+        const raw = localStorage.getItem(CLOUD_KEY);
+        if (!raw) return { url: '', key: '', room: '', roomToken: '', enabled: false };
+        const parsed = JSON.parse(raw);
+        const normUrl = normalizeSupabaseUrl(parsed.url || '');
+        const candidateKey = cleanApiKey(parsed.key || '');
+        const normKey = isAllowedSupabaseKey(candidateKey) ? candidateKey : '';
+        const normRoom = String(parsed.room || '').trim();
+        const roomToken = isValidRoomToken(parsed.roomToken) ? parsed.roomToken : '';
+        return { url: normUrl, key: normKey, room: normRoom, roomToken, enabled: Boolean(parsed.enabled && normUrl && normKey && /^[a-z0-9_-]{2,64}$/i.test(normRoom) && roomToken) };
+      } catch (e) {
+        return { url: '', key: '', room: '', roomToken: '', enabled: false };
+      }
+    }
+
+    function saveCloudConfig() {
+      try {
+        localStorage.setItem(CLOUD_KEY, JSON.stringify(cloudConfig));
+      } catch (e) {}
+    }
+
+    function applyInviteHash() {
+      try {
+        if (!location.hash || !location.hash.includes('sync=')) return;
+        const raw = location.hash.split('sync=')[1].split('&')[0];
+        const decoded = JSON.parse(decodeURIComponent(escape(atob(raw))));
+        const decodedUrl = normalizeSupabaseUrl(decoded && decoded.url);
+        const decodedKey = cleanApiKey(decoded && decoded.key);
+        const decodedRoom = String(decoded && decoded.room || '').trim();
+        const decodedToken = String(decoded && decoded.roomToken || '');
+        if (decodedUrl && isAllowedSupabaseKey(decodedKey) && /^[a-z0-9_-]{2,64}$/i.test(decodedRoom) && isValidRoomToken(decodedToken)) {
+          cloudConfig = { url: decodedUrl, key: decodedKey, room: decodedRoom, roomToken: decodedToken, enabled: true };
+          saveCloudConfig();
+          history.replaceState(null, '', location.pathname + location.search);
+          showToast('Облачная комната подключена по ссылке!');
+        }
+      } catch (e) {}
+    }
+
+    function updateCloudUI() {
+      const dot = document.getElementById('cloudDot');
+      const label = document.getElementById('cloudBtnLabel');
+      const badge = document.getElementById('cloudStatusBadge');
+      const msgEl = document.getElementById('cloudStatusMsg');
+      const btnSyncNow = document.getElementById('btnCloudSyncNow');
+      const btnInvite = document.getElementById('btnCopyInvite');
+      const btnDisc = document.getElementById('btnCloudDisconnect');
+
+      const enabled = Boolean(cloudConfig.enabled && cloudConfig.url && cloudConfig.key && cloudConfig.room);
+      if (btnSyncNow) btnSyncNow.classList.toggle('hidden', !enabled);
+      if (btnInvite) btnInvite.classList.toggle('hidden', !enabled);
+      if (btnDisc) btnDisc.classList.toggle('hidden', !enabled);
+
+      if (!enabled) {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-stone-300 dark:bg-zinc-600 shrink-0';
+        if (label) label.textContent = 'Облако';
+        if (badge) {
+          badge.textContent = 'Локально';
+          badge.className = 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/90 dark:bg-zinc-900 text-stone-500 dark:text-zinc-400 border border-stone-200 dark:border-zinc-700';
+        }
+      } else if (cloudStatus.state === 'syncing') {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0';
+        if (label) label.textContent = 'Синхр...';
+        if (badge) {
+          badge.textContent = 'Синхронизация';
+          badge.className = 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800';
+        }
+      } else if (cloudStatus.state === 'error') {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-rose-500 shrink-0';
+        if (label) label.textContent = 'Ошибка';
+        if (badge) {
+          badge.textContent = 'Ошибка связи';
+          badge.className = 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800';
+        }
+      } else {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+        if (label) label.textContent = 'Онлайн';
+        if (badge) {
+          badge.textContent = 'Онлайн';
+          badge.className = 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800';
+        }
+      }
+
+      if (msgEl) {
+        if (cloudStatus.message) {
+          msgEl.textContent = cloudStatus.message;
+          msgEl.classList.remove('hidden');
+          msgEl.className = cloudStatus.state === 'error'
+            ? 'text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+            : 'text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-white/85 dark:bg-zinc-900/80 border border-emerald-200 dark:border-emerald-900/60 text-emerald-800 dark:text-emerald-300';
+        } else {
+          msgEl.classList.add('hidden');
+        }
+      }
+    }
+
+    function mergeRemoteData(remote) {
+      if (!remote || !Array.isArray(remote.items)) return false;
+      let changed = false;
+      const safeRemoteCategories = remote.categories && typeof remote.categories === 'object' && !Array.isArray(remote.categories)
+        ? sanitizeCategories(remote.categories) : sanitizeCategories(getCategories());
+      const mergedCategories = sanitizeCategories({ ...getCategories(), ...safeRemoteCategories });
+      const mergedDeleted = { ...sanitizeDeletedIds(state.deletedIds), ...sanitizeDeletedIds(remote.deletedIds) };
+      for (const [id, ts] of Object.entries(sanitizeDeletedIds(remote.deletedIds))) {
+        if (!mergedDeleted[id] || ts > mergedDeleted[id]) {
+          mergedDeleted[id] = ts;
+          changed = true;
+        }
+      }
+
+      const byId = new Map();
+      for (const it of state.items) {
+        if (!it || !it.id) continue;
+        if (mergedDeleted[it.id] && mergedDeleted[it.id] >= (it.updatedAt || 0)) {
+          changed = true;
+          continue;
+        }
+        byId.set(it.id, it);
+      }
+
+      for (const rawItem of remote.items.slice(0, 5000)) {
+        const inc = sanitizeItem(rawItem, mergedCategories);
+        if (!inc) continue;
+        if (mergedDeleted[inc.id] && mergedDeleted[inc.id] >= (inc.updatedAt || 0)) {
+          continue;
+        }
+        const cur = byId.get(inc.id);
+        if (!cur) {
+          byId.set(inc.id, inc);
+          changed = true;
+        } else if ((inc.updatedAt || 0) > (cur.updatedAt || 0)) {
+          byId.set(inc.id, {
+            ...cur,
+            ...inc,
+          });
+          changed = true;
+        }
+      }
+
+      state.deletedIds = mergedDeleted;
+      state.items = Array.from(byId.values());
+
+      if (remote.profiles && (!state.profilesUpdatedAt || (remote.profilesUpdatedAt || 0) > state.profilesUpdatedAt)) {
+        state.profiles = {
+          A: sanitizeProfile(remote.profiles.A, state.profiles.A.name, state.profiles.A.emoji),
+          B: sanitizeProfile(remote.profiles.B, state.profiles.B.name, state.profiles.B.emoji),
+        };
+        state.profilesUpdatedAt = remote.profilesUpdatedAt || Date.now();
+        changed = true;
+      }
+
+      if (remote.categories && typeof remote.categories === 'object') {
+        const localCats = getCategories();
+        const remoteTs = remote.categoriesUpdatedAt || 0;
+        const localTs = state.categoriesUpdatedAt || 0;
+        if (remoteTs > localTs) {
+          state.categories = mergedCategories;
+          state.categoriesUpdatedAt = remoteTs;
+          changed = true;
+        } else {
+          let addedRemoteCat = false;
+          const merged = { ...localCats };
+          for (const [k, v] of Object.entries(safeRemoteCategories)) {
+            if (!merged[k]) {
+              merged[k] = v;
+              addedRemoteCat = true;
+            }
+          }
+          if (addedRemoteCat) {
+            state.categories = sanitizeCategories(merged);
+            changed = true;
+          }
+        }
+      }
+
+      return changed;
+    }
+
+    function normalizeSupabaseUrl(raw) {
+      const input = String(raw || '').trim();
+      if (!input) return '';
+      const dash = input.match(/^https:\/\/supabase\.com\/dashboard\/project\/([a-z0-9-]+)(?:\/.*)?$/i);
+      if (dash) return `https://${dash[1]}.supabase.co`;
+      try {
+        const url = new URL(input);
+        if (url.protocol !== 'https:' || !url.hostname.toLowerCase().endsWith('.supabase.co') || url.username || url.password || url.port) return '';
+        const project = url.hostname.slice(0, -'.supabase.co'.length);
+        return /^[a-z0-9-]+$/i.test(project) ? `https://${url.hostname}` : '';
+      } catch { return ''; }
+    }
+
+    function cleanApiKey(raw) {
+      return String(raw || '').trim().replace(/^["']+|["']+$/g, '').replace(/\s+/g, '').slice(0, 2048);
+    }
+
+    function isAllowedSupabaseKey(key) {
+      if (/^sb_publishable_[a-z0-9_-]{10,}$/i.test(key)) return true;
+      const parts = String(key || '').split('.');
+      if (parts.length !== 3 || !parts[1]) return false;
+      try {
+        const payload = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const decoded = atob(payload + '='.repeat((4 - payload.length % 4) % 4));
+        return JSON.parse(decoded).role === 'anon';
+      } catch { return false; }
+    }
+
+    function isValidRoomToken(token) {
+      return /^[a-f0-9]{64}$/i.test(String(token || ''));
+    }
+
+    function createRoomToken() {
+      if (!window.crypto || !window.crypto.getRandomValues) throw new Error('Браузер не поддерживает генерацию безопасного токена.');
+      const bytes = new Uint8Array(32);
+      window.crypto.getRandomValues(bytes);
+      return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    }
+
+    function sbHeaders(extra = {}) {
+      const key = cleanApiKey(cloudConfig.key);
+      const h = {
+        'apikey': key,
+        'Content-Type': 'application/json',
+        'x-kinopolka-room-token': cloudConfig.roomToken || '',
+        ...extra,
+      };
+      if (key && key.startsWith('eyJ')) h['Authorization'] = 'Bearer ' + key;
+      return h;
+    }
+
+    let sbClient = null;
+    let sbClientSig = '';
+
+    function getSupabaseClient() {
+      if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+        return null;
+      }
+      const sig = `${cloudConfig.url}::${cloudConfig.key}`;
+      if (sbClient && sbClientSig === sig) return sbClient;
+      sbClient = window.supabase.createClient(cloudConfig.url, cloudConfig.key, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false,
+        },
+      });
+      sbClientSig = sig;
+      return sbClient;
+    }
+
+    async function cloudSyncNow(showSuccessToast = false) {
+      if (!cloudConfig.enabled || !cloudConfig.url || !cloudConfig.key || !cloudConfig.room || cloudBusy) return;
+      if (!normalizeSupabaseUrl(cloudConfig.url) || !isAllowedSupabaseKey(cloudConfig.key) || !isValidRoomToken(cloudConfig.roomToken)) {
+        cloudStatus = { state: 'error', message: 'Неверный URL, ключ или токен комнаты. Разрешён только Publishable/anon ключ.', lastSync: null };
+        updateCloudUI();
+        if (showSuccessToast) showToast('Проверьте URL, anon-ключ и приглашение', 'error');
+        return;
+      }
+
+      cloudBusy = true;
+      cloudStatus = { ...cloudStatus, state: 'syncing' };
+      updateCloudUI();
+
+      try {
+        // Use direct REST so both legacy JWT (eyJ...) and new sb_publishable_ keys work reliably
+        const client = null;
+        let remote = null;
+
+        if (client) {
+          const { data: row, error: readErr } = await client
+            .from('kinopolka_rooms')
+            .select('data, updated_at')
+            .eq('room_id', cloudConfig.room)
+            .maybeSingle();
+
+          if (readErr) {
+            throw new Error(readErr.message || readErr.code || 'Ошибка чтения из Supabase');
+          }
+          remote = row ? row.data : null;
+
+          let changed = false;
+          if (remote) {
+            changed = mergeRemoteData(remote);
+          }
+
+          const payload = {
+            room_id: cloudConfig.room,
+            access_token: cloudConfig.roomToken,
+            data: {
+              profiles: state.profiles,
+              profilesUpdatedAt: state.profilesUpdatedAt || 0,
+              categories: getCategories(),
+              categoriesUpdatedAt: state.categoriesUpdatedAt || 0,
+              items: state.items,
+              deletedIds: state.deletedIds || {},
+            },
+            updated_at: new Date().toISOString(),
+          };
+
+          const { error: writeErr } = await client
+            .from('kinopolka_rooms')
+            .upsert(payload, { onConflict: 'room_id' });
+
+          if (writeErr) {
+            throw new Error(writeErr.message || writeErr.code || 'Ошибка записи в Supabase');
+          }
+
+          saveState(true);
+          if (changed) renderAll();
+        } else {
+          // Fallback to direct REST if CDN script failed to load
+          const endpoint = `${cloudConfig.url}/rest/v1/kinopolka_rooms`;
+          const query = `${endpoint}?room_id=eq.${encodeURIComponent(cloudConfig.room)}&select=data,updated_at`;
+          const res = await fetch(query, { headers: sbHeaders() });
+          if (!res.ok) {
+            const errText = await res.text().catch(() => '');
+            if (res.status === 401) {
+              throw new Error(`HTTP 401 (неверный API-ключ): проверь, что URL и ключ из одного проекта и скопирован именно Publishable (sb_publishable_...) или Legacy anon (eyJ...). Детали: ${errText}`);
+            }
+            if (res.status === 404 || errText.includes('kinopolka_rooms')) {
+              throw new Error(`Таблица не найдена (HTTP ${res.status}): выполни SQL из инструкции в SQL Editor Supabase. Детали: ${errText}`);
+            }
+            throw new Error(`HTTP ${res.status}: ${errText || 'проверьте URL, ключ и SQL'}`);
+          }
+          const rows = await res.json();
+          remote = rows && rows[0] ? rows[0].data : null;
+
+          let changed = false;
+          if (remote) {
+            changed = mergeRemoteData(remote);
+          }
+
+          const payload = {
+            room_id: cloudConfig.room,
+            access_token: cloudConfig.roomToken,
+            data: {
+              profiles: state.profiles,
+              profilesUpdatedAt: state.profilesUpdatedAt || 0,
+              categories: getCategories(),
+              categoriesUpdatedAt: state.categoriesUpdatedAt || 0,
+              items: state.items,
+              deletedIds: state.deletedIds || {},
+            },
+            updated_at: new Date().toISOString(),
+          };
+
+          const upRes = await fetch(endpoint, {
+            method: 'POST',
+            headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
+            body: JSON.stringify(payload),
+          });
+          if (!upRes.ok) {
+            const errText = await upRes.text().catch(() => '');
+            throw new Error(`Ошибка записи HTTP ${upRes.status}: ${errText}`);
+          }
+
+          saveState(true);
+          if (changed) renderAll();
+        }
+
+        const nowTime = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        cloudStatus = { state: 'online', message: `Синхронизировано в ${nowTime} · комната «${cloudConfig.room}»`, lastSync: Date.now() };
+        updateCloudUI();
+        if (showSuccessToast) showToast('Облако синхронизировано!');
+      } catch (err) {
+        const rawMsg = err && err.message ? String(err.message) : 'неизвестная ошибка';
+        cloudStatus = { state: 'error', message: `Ошибка Supabase: ${rawMsg}`, lastSync: cloudStatus.lastSync };
+        updateCloudUI();
+        if (showSuccessToast) showToast('Ошибка синхронизации с облаком', 'error');
+      } finally {
+        cloudBusy = false;
+      }
+    }
+
+    function scheduleCloudPush() {
+      if (!cloudConfig.enabled) return;
+      if (cloudPushTimer) clearTimeout(cloudPushTimer);
+      cloudPushTimer = setTimeout(() => cloudSyncNow(false), 600);
+    }
+
+    function startCloudPolling() {
+      stopCloudPolling();
+      if (!cloudConfig.enabled) return;
+      cloudPollTimer = setInterval(() => {
+        if (!document.hidden && !cloudBusy) {
+          cloudSyncNow(false);
+        }
+      }, 5000);
+    }
+
+    function stopCloudPolling() {
+      if (cloudPollTimer) {
+        clearInterval(cloudPollTimer);
+        cloudPollTimer = null;
+      }
+    }
+
+    // Track profile edit timestamp
+    document.getElementById('btnSaveProfiles').addEventListener('click', () => {
+      state.profilesUpdatedAt = Date.now();
+      saveState();
+    });
+
+    document.getElementById('btnCopySql').addEventListener('click', () => {
+      copyTextFallback(SUPABASE_SQL).then(() => {
+        showToast('SQL скопирован — вставьте в Supabase SQL Editor');
+      });
+    });
+
+    document.getElementById('btnCloudConnect').addEventListener('click', () => {
+      const rawUrl = document.getElementById('sbUrl').value.trim();
+      const url = normalizeSupabaseUrl(rawUrl);
+      if (url && url !== rawUrl) {
+        document.getElementById('sbUrl').value = url;
+      }
+      const key = cleanApiKey(document.getElementById('sbKey').value);
+      document.getElementById('sbKey').value = key;
+      const roomBase = document.getElementById('sbRoom').value.trim();
+      if (!url || !key || !roomBase) {
+        showToast('Заполните URL, ключ и код комнаты', 'error');
+        return;
+      }
+      if (!isAllowedSupabaseKey(key)) {
+        showToast('Разрешён только Publishable или Legacy anon (role=anon). Service role запрещён.', 'error');
+        document.getElementById('sbKey').value = '';
+        return;
+      }
+      if (!/^[a-z0-9_-]{2,24}$/i.test(roomBase)) {
+        showToast('Код комнаты: 2–24 символа, латиница, цифры, дефис или подчёркивание.', 'error');
+        return;
+      }
+      const roomToken = createRoomToken();
+      const room = roomBase + '-' + roomToken.slice(0, 32);
+      cloudConfig = { url, key, room, roomToken, enabled: true };
+      document.getElementById('sbRoom').value = room;
+      saveCloudConfig();
+      startCloudPolling();
+      cloudSyncNow(true);
+    });
+
+    document.getElementById('btnCloudSyncNow').addEventListener('click', () => cloudSyncNow(true));
+
+    document.getElementById('btnCopyInvite').addEventListener('click', () => {
+      if (!cloudConfig.enabled || !isValidRoomToken(cloudConfig.roomToken)) return;
+      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify({
+        url: cloudConfig.url,
+        key: cloudConfig.key,
+        room: cloudConfig.room,
+        roomToken: cloudConfig.roomToken,
+      }))));
+      const link = `${location.origin}${location.pathname}#sync=${encoded}`;
+      copyTextFallback(link).then(() => {
+        showToast('Ссылка-приглашение скопирована!');
+      });
+    });
+
+    document.getElementById('btnCloudDisconnect').addEventListener('click', () => {
+      stopCloudPolling();
+      cloudConfig.enabled = false;
+      saveCloudConfig();
+      cloudStatus = { state: 'offline', message: 'Отключено — изменения сохраняются только локально.', lastSync: null };
+      updateCloudUI();
+      showToast('Облако отключено');
+    });
+
+    // Initial render
+    applyInviteHash();
+    renderAll();
+    updateCloudUI();
+    if (cloudConfig.enabled) {
+      startCloudPolling();
+      cloudSyncNow(false);
+    }
+  </script>
+</body>
+</html>
+  );`;
 
     let cloudConfig = loadCloudConfig();
     let cloudStatus = { state: 'offline', message: '', lastSync: null };
