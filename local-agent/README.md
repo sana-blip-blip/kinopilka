@@ -1,26 +1,28 @@
 # Kinopolka local autofill agent
 
-The local agent is an independent optional component. It supports provider adapters so each participant can choose a model on their own computer: local Ollama or remote GigaChat API.
+The local agent is an independent optional component. Each room chooses exactly one primary AI provider and an ordered list of fallback providers. Each computer's agent advertises which providers it can serve; provider credentials stay on that computer.
 
-- Provider credentials stay on that participant's computer in the operating system credential store.
+- Room policy: one primary provider + zero or more ordered fallbacks.
+- Local capabilities: configure Ollama, GigaChat, or both on each PC.
+- GigaChat credentials are stored in the OS credential store.
 - The agent communicates outward to Supabase over HTTPS; it does not expose a public port or Ollama endpoint.
 - Supabase is the queue/relay because GitHub Pages is static hosting and cannot run a backend.
 - The agent returns a validated draft for human approval; it does not silently write cards.
 
-Read PLAN.md for architecture decisions, security constraints, implementation phases, and compatibility checks.
+Read PLAN.md for architecture decisions, security constraints, implementation phases, and acceptance criteria.
 
 ## Current implementation
 
-The Phase 1 foundation includes a Python package, configuration validation, and a doctor command. Ollama diagnostics query only the local /api/tags endpoint and do not generate text, download models, or start Ollama.
+The Python 3.11+ package includes configuration validation, a local-only Ollama health/model diagnostic, and a GigaChat connection/model-list diagnostic. The `KINOPOLKA_ENABLED_PROVIDERS` setting describes local capabilities, not the room's primary/fallback priority.
 
-The GigaChat adapter can save an authorization key to the OS credential store and test API access by listing available models. It does not generate content. TLS verification remains enabled. If the certificate chain is not trusted on Windows, configure GIGACHAT_CA_BUNDLE_FILE with the Russian Trusted Root CA certificate path; never disable TLS verification.
+The `RoomProviderPolicy` module validates one primary provider and unique ordered fallbacks. It is currently a tested policy model only; the site dropdown, cross-device queue routing, and automatic fallback execution are not implemented yet.
 
-Queue polling, task generation, metadata autofill, and site UI integration are not implemented yet.
+No model generation, background worker, Supabase queue, database migration, or site UI integration is implemented. No model is downloaded or started automatically.
 
-## Windows quick start
+## Windows quick start (diagnostics only)
 
 1. Install Python 3.11 or newer.
-2. Open PowerShell in this folder (local-agent).
+2. Open PowerShell in this folder (`local-agent`).
 3. Create and activate a virtual environment:
 
    ```powershell
@@ -34,20 +36,16 @@ Queue polling, task generation, metadata autofill, and site UI integration are n
    python -m pip install -e ".[dev]"
    ```
 
-5. Copy .env.example to .env and set KINOPOLKA_PROFILE_ID to A or B.
-6. For Ollama, set KINOPOLKA_PROVIDER=ollama and run kinopolka-agent doctor.
-7. For GigaChat, set KINOPOLKA_PROVIDER=gigachat, then run kinopolka-agent set-gigachat-key. The key is entered with hidden input and saved in Windows Credential Manager. Run kinopolka-agent doctor to test API access.
+5. Copy `.env.example` to `.env`. Set `KINOPOLKA_PROFILE_ID` to A or B and `KINOPOLKA_ENABLED_PROVIDERS` to the providers configured on this PC, e.g. `ollama,gigachat`.
+6. For GigaChat, run `kinopolka-agent set-gigachat-key`; hidden input saves the key to Windows Credential Manager. Then run `kinopolka-agent doctor`.
+7. Run `kinopolka-agent doctor` to check every locally enabled provider.
 
-Use kinopolka-agent delete-gigachat-key to remove the locally stored credential.
+Use `kinopolka-agent delete-gigachat-key` to remove the locally stored credential.
 
-Keep .env private. It is ignored by Git. Never put GigaChat credentials or Supabase secret/service-role keys in the repository, browser storage, or queue.
-
-## GigaChat API note
-
-The current Sber developer documentation specifies https://api.giga.chat as the API base URL and documents an OAuth authorization key exchange. The API access plan and quotas must be checked in the user's GigaChat account before use. The Python SDK may require the Russian Trusted Root CA certificate on Windows.
+Keep `.env` private. It is ignored by Git. Never put GigaChat credentials or Supabase secret/service-role keys in the repository, browser storage, or queue.
 
 ## Current limitations
 
-- No queue polling, database migration, or site UI integration yet.
+- No queue polling, database migration, provider generation, or site UI integration yet.
 - The current A/B profile switcher in the website is a display/attribution choice, not authentication.
-- The diagnostic checks connectivity/model availability only. It does not generate text.
+- Kinopoisk and broader metadata enrichment are intentionally deferred.
