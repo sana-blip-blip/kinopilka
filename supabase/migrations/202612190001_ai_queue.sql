@@ -291,7 +291,12 @@ begin
        and p_draft->'release_year' <> 'null'::jsonb
        and case
          when jsonb_typeof(p_draft->'release_year') = 'number'
-           and p_draft->>'release_year' ~ '^[0-9]{4}
+           and p_draft->>'release_year' ~ '^[0-9]{4}'
+           and char_length(p_draft->>'release_year') = 4
+         then (p_draft->>'release_year')::integer not between 1888 and 2100
+         else true
+       end
+     )
      or (
        p_draft ? 'poster_url'
        and p_draft->'poster_url' <> 'null'::jsonb
