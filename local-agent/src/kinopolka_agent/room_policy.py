@@ -34,9 +34,9 @@ class RoomProviderPolicy:
     def ordered_providers(self) -> tuple[str, ...]:
         return (self.primary, *self.fallbacks)
 
-    def supports(self, provider: str, agent_providers: set[str] | frozenset[str]) -> bool:
-        """An agent may claim only the exact provider currently assigned by the queue."""
-        return provider in self.ordered_providers and provider in agent_providers
+    def supports(self, assigned_provider: str, agent_providers: set[str] | frozenset[str]) -> bool:
+        """An agent may claim only the provider the queue has currently assigned."""
+        return assigned_provider == self.primary and assigned_provider in agent_providers
 
     def next_after_failure(self, failed_provider: str) -> str | None:
         """Return the next provider only after the current attempt has failed/timed out."""
