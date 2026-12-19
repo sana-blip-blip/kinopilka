@@ -6,20 +6,24 @@ The local agent is an independent optional component. Each room chooses exactly 
 - Local capabilities: configure Ollama, GigaChat, or both on each PC.
 - GigaChat credentials are stored in the OS credential store.
 - The agent communicates outward to Supabase over HTTPS; it does not expose a public port or Ollama endpoint.
-- Supabase is the queue/relay because GitHub Pages is static hosting and cannot run a backend.
-- The agent returns a validated draft for human approval; it does not silently write cards.
+- Supabase is the planned queue/relay because GitHub Pages is static hosting and cannot run a backend.
+- Generated data is validated against an allowlisted draft schema and returned for human approval.
 
-Read PLAN.md for architecture decisions, security constraints, implementation phases, and acceptance criteria.
+Read `PLAN.md` for architecture decisions, security constraints, implementation phases, and acceptance criteria.
 
 ## Current implementation
 
-The Python 3.11+ package includes configuration validation, a local-only Ollama health/model diagnostic, and a GigaChat connection/model-list diagnostic. The `KINOPOLKA_ENABLED_PROVIDERS` setting describes local capabilities, not the room's primary/fallback priority.
+The Python 3.11+ package includes:
 
-The `RoomProviderPolicy` module validates one primary provider and unique ordered fallbacks. It is currently a tested policy model only; the site dropdown, cross-device queue routing, and automatic fallback execution are not implemented yet.
+- Configuration validation and local-only Ollama health/model diagnostics.
+- GigaChat connection/model-list diagnostics and structured JSON generation through the official SDK. The authorization key is stored in the OS credential store; TLS verification stays enabled.
+- Room policy validation: exactly one primary provider, unique ordered fallbacks, and explicit next-provider selection only after a failed attempt.
+- Metadata request/draft contracts with strict output fields, size limits, room category allowlist, and public HTTPS URL validation.
+- Shared generation pipeline plus Ollama `/api/chat` JSON mode and GigaChat JSON response adapter.
 
-No model generation, background worker, Supabase queue, database migration, or site UI integration is implemented. No model is downloaded or started automatically.
+The room provider policy is currently a tested model only. The site dropdown, cross-device queue routing, automatic fallback execution, and background worker are not implemented yet.
 
-## Windows quick start (diagnostics only)
+## Windows quick start (local diagnostics)
 
 1. Install Python 3.11 or newer.
 2. Open PowerShell in this folder (`local-agent`).
@@ -44,8 +48,9 @@ Use `kinopolka-agent delete-gigachat-key` to remove the locally stored credentia
 
 Keep `.env` private. It is ignored by Git. Never put GigaChat credentials or Supabase secret/service-role keys in the repository, browser storage, or queue.
 
-## Current limitations
+## Limitations
 
-- No queue polling, database migration, provider generation, or site UI integration yet.
+- No Supabase queue polling, database migration, task CLI, or site UI integration yet.
 - The current A/B profile switcher in the website is a display/attribution choice, not authentication.
-- Kinopoisk and broader metadata enrichment are intentionally deferred.
+- No Kinopoisk or broader metadata-source integration yet; that is intentionally deferred.
+- Generation currently creates a preliminary draft from the supplied title/URL context. It does not yet perform verified external metadata retrieval, so facts/posters may remain blank until source adapters are added.
