@@ -251,7 +251,7 @@ begin
   if p_draft is null or jsonb_typeof(p_draft) <> 'object'
      or octet_length(p_draft::text) > 20000
      or not (p_draft ? 'title') or not (p_draft ? 'category')
-     or exists (select 1 from jsonb_object_keys(p_draft) k where k not in ('title','category','description','duration','release_year','poster_url'))
+     or exists (select 1 from jsonb_object_keys(p_draft) as keys(key) where key not in ('title','category','description','duration','release_year','poster_url'))
      or jsonb_typeof(p_draft->'title') <> 'string'
      or char_length(p_draft->>'title') not between 1 and 160
      or jsonb_typeof(p_draft->'category') <> 'string' then
