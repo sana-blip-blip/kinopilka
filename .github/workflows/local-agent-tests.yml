@@ -4,16 +4,33 @@ on:
   pull_request:
     paths:
       - 'local-agent/**'
+      - 'supabase/migrations/**'
       - '.github/workflows/local-agent-tests.yml'
   push:
-    branches: [feature/independent-ai-agent]
+    branches:
+      - feature/independent-ai-agent
+      - feature/ai-queue-protocol
     paths:
       - 'local-agent/**'
+      - 'supabase/migrations/**'
       - '.github/workflows/local-agent-tests.yml'
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: kinopolka_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d kinopolka_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     strategy:
       matrix:
         python-version: ['3.11', '3.12']
@@ -24,5 +41,21 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install package and tests
         run: python -m pip install -e './local-agent[dev]'
-      - name: Run tests
-        run: pytest -q local-agent/tests
+      - name: Run Python tests
+        run: pytest -q local-agent/tests -k 'not queue_migration_smoke'
+      - name: Apply queue migration and test RLS/leases
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d kinopolka_test -v ON_ERROR_STOP=1 <<'SQL'
+          create role anon nologin;
+          create role authenticated nologin;
+          create table public.kinopolka_rooms (
+            room_id text primary key,
+            access_token text,
+            data jsonb not null default '{}'::jsonb,
+            updated_at timestamptz not null default now()
+          );
+          SQL
+          psql -h localhost -U postgres -d kinopolka_test -v ON_ERROR_STOP=1 -f supabase/migrations/202612190001_ai_queue.sql
+          psql -h localhost -U postgres -d kinopolka_test -v ON_ERROR_STOP=1 -f local-agent/tests/queue_migration_smoke.sql
