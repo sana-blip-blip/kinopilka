@@ -2482,7 +2482,16 @@ drop policy if exists "kinopolka_room_token_update" on public.kinopolka_rooms;
 
 create policy "kinopolka_room_token_read" on public.kinopolka_rooms
   for select to anon
-  using (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), '') and access_token ~ '^[a-f0-9]{64}`;
+  using (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), '') and length(access_token) = 64 and access_token ~ '^[a-f0-9]+$');
+
+create policy "kinopolka_room_token_insert" on public.kinopolka_rooms
+  for insert to anon
+  with check (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), '') and length(access_token) = 64 and access_token ~ '^[a-f0-9]+$');
+
+create policy "kinopolka_room_token_update" on public.kinopolka_rooms
+  for update to anon
+  using (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), '') and length(access_token) = 64 and access_token ~ '^[a-f0-9]+$')
+  with check (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), '') and length(access_token) = 64 and access_token ~ '^[a-f0-9]+$');`;
 
     let cloudConfig = loadCloudConfig();
     let cloudStatus = { state: 'offline', message: '', lastSync: null };
