@@ -2,7 +2,7 @@
 begin;
 
 insert into public.kinopolka_rooms(room_id, access_token, data)
-values ('ci-room', repeat('a', 64), '{"categories":{"movies":{},"series":{},"games":{}}}'::jsonb)
+values ('ci-room', repeat('a', 64), '{"categories":{"movie":{},"series":{},"games":{}}}'::jsonb)
 on conflict (room_id) do update set access_token = excluded.access_token;
 
 set local role anon;
@@ -33,7 +33,7 @@ begin
   if not public.kinopolka_complete_ai_job(
     v_job,
     'agent-giga-001',
-    '{"title":"Arrival","category":"movies","description":"","duration":"","release_year":2016,"poster_url":null}'::jsonb
+    '{"title":"Arrival","category":"movie","description":"","duration":"","release_year":2016,"poster_url":null}'::jsonb
   ) then
     raise exception 'draft completion failed';
   end if;
@@ -74,7 +74,7 @@ begin
   perform public.kinopolka_complete_ai_job(
     v_job,
     'agent-ollama-01',
-    '{"title":"Dune","category":"movies","description":"","duration":"","release_year":2021,"poster_url":null}'::jsonb
+    '{"title":"Dune","category":"movie","description":"","duration":"","release_year":2021,"poster_url":null}'::jsonb
   );
   if not exists (select 1 from public.kinopolka_ai_jobs where job_id = v_job and status = 'draft_ready') then
     raise exception 'fallback draft did not enter draft_ready';
