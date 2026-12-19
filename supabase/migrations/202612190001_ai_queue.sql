@@ -133,6 +133,15 @@ create policy kinopolka_ai_jobs_insert on public.kinopolka_ai_jobs
   for insert to anon
   with check (
     public.kinopolka_ai_room_token_valid(room_id)
+    and status = 'queued'
+    and cardinality(attempted_providers) = 0
+    and assigned_provider is null
+    and lease_owner is null
+    and lease_expires_at is null
+    and result is null
+    and last_error_code is null
+    and provider_deadline_at between now() and now() + interval '180 seconds'
+    and expires_at between now() and now() + interval '7 days'
     and exists (
       select 1 from public.kinopolka_ai_room_settings s
       where s.room_id = kinopolka_ai_jobs.room_id
