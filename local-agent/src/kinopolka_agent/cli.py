@@ -3,6 +3,8 @@ from __future__ import annotations
 import argparse
 import getpass
 import json
+import re
+import socket
 import sys
 from pathlib import Path
 
@@ -46,6 +48,8 @@ def main() -> None:
         if not providers or set(providers) - {"ollama", "gigachat"}:
             print("Допустимые провайдеры: ollama,gigachat.", file=sys.stderr)
             raise SystemExit(2)
+        host_suffix = re.sub(r"[^a-z0-9_-]+", "-", socket.gethostname().lower()).strip("-_")[:60] or "local-pc"
+        default_agent_id = "agent-" + host_suffix
         values = {
             "KINOPOLKA_PROFILE_ID": profile,
             "KINOPOLKA_ENABLED_PROVIDERS": ",".join(providers),
@@ -56,7 +60,7 @@ def main() -> None:
             "SUPABASE_PUBLISHABLE_KEY": str(room_values.get("publishable_key") or getpass.getpass("Supabase publishable/anon key (ввод скрыт): ")).strip(),
             "KINOPOLKA_ROOM_ID": str(room_values.get("room_id") or input("Код комнаты Kinopolka: ")).strip(),
             "KINOPOLKA_ROOM_TOKEN": str(room_values.get("room_token") or getpass.getpass("Токен комнаты (ввод скрыт): ")).strip(),
-            "KINOPOLKA_AGENT_ID": input("Уникальный ID этого ПК [agent-pc-a]: ").strip() or "agent-pc-a",
+            "KINOPOLKA_AGENT_ID": input(f"Уникальный ID этого ПК [{default_agent_id}]: ").strip() or default_agent_id,
         }
         try:
             AgentConfig.from_env(values)
