@@ -10,7 +10,7 @@ requires-python = ">=3.11"
 dependencies = [
   "python-dotenv>=1.0,<2",
   "keyring>=25,<26",
-  "gigachat>=0.1.40,<1",
+  "gigachat>=0.2.0,<0.3",
 ]
 
 [project.optional-dependencies]
