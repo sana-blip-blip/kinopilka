@@ -61,13 +61,17 @@ class AgentConfig:
         if agent_id and not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", agent_id):
             raise ConfigError("KINOPOLKA_AGENT_ID must be 8 to 80 letters, digits, '_' or '-'")
         if supabase_url:
-            parsed = urlparse(supabase_url)
+            try:
+                parsed = urlparse(supabase_url)
+                port = parsed.port
+            except ValueError:
+                raise ConfigError("SUPABASE_URL is malformed") from None
             host = (parsed.hostname or "").lower()
             if (
                 parsed.scheme != "https"
                 or not host.endswith(".supabase.co")
                 or not re.fullmatch(r"[a-z0-9-]+\.supabase\.co", host)
-                or parsed.username or parsed.password or parsed.port
+                or parsed.username or parsed.password or port
                 or parsed.path or parsed.query or parsed.fragment
             ):
                 raise ConfigError("SUPABASE_URL must be an HTTPS Supabase project URL (https://<project>.supabase.co)")
