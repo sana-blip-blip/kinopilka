@@ -19,6 +19,10 @@ values ('ci-room', 'Arrival', 'movie', array['gigachat', 'ollama']);
 select job_id as first_job from public.kinopolka_ai_jobs
 where room_id = 'ci-room' and title = 'Arrival' order by created_at desc limit 1 \gset
 
+select status, provider_order, attempted_providers, cardinality(attempted_providers) as attempted_count,
+       provider_order[1] as expected_provider, provider_order[cardinality(attempted_providers) + 1] as indexed_provider,
+       provider_deadline_at > now() as deadline_ok, expires_at > now() as expiry_ok
+from public.kinopolka_ai_jobs where job_id = :'first_job'::uuid;
 select case when exists (
   select 1 from public.kinopolka_ai_jobs
   where job_id = :'first_job'::uuid and status = 'queued'
