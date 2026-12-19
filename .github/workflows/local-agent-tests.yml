@@ -6,7 +6,7 @@ on:
       - 'local-agent/**'
       - '.github/workflows/local-agent-tests.yml'
   push:
-    branches: [main]
+    branches: [feature/independent-ai-agent]
     paths:
       - 'local-agent/**'
       - '.github/workflows/local-agent-tests.yml'
