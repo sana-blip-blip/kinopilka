@@ -2291,9 +2291,29 @@
       updateCloudUI();
       document.getElementById('syncModal').classList.remove('hidden');
       if (window.lucide) window.lucide.createIcons();
+      if (cloudConfig.enabled) {
+        loadAiRoomPolicy().catch(err => showToast(err.message, 'error'));
+        refreshAiJobs().catch(err => showToast(err.message, 'error'));
+      }
     });
     document.getElementById('closeSyncModal').addEventListener('click', () => {
       document.getElementById('syncModal').classList.add('hidden');
+    });
+
+    document.getElementById('btnSaveAiPolicy').addEventListener('click', () => {
+      saveAiRoomPolicy().catch(err => showToast(err.message, 'error'));
+    });
+    document.getElementById('btnCreateAiTask').addEventListener('click', () => {
+      createAiTask().catch(err => showToast(err.message, 'error'));
+    });
+    document.getElementById('btnRefreshAiJobs').addEventListener('click', () => {
+      refreshAiJobs().catch(err => showToast(err.message, 'error'));
+    });
+    document.getElementById('aiPrimaryProvider').addEventListener('change', () => {
+      const primary = document.getElementById('aiPrimaryProvider').value;
+      Array.from(document.getElementById('aiFallbackProviders').options).forEach(option => {
+        if (option.value === primary) option.selected = false;
+      });
     });
 
     document.getElementById('btnSaveProfiles').addEventListener('click', () => {
