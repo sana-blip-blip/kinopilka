@@ -3,8 +3,9 @@ from __future__ import annotations
 import argparse
 import getpass
 import sys
+from pathlib import Path
 
-from dotenv import load_dotenv
+from dotenv import load_dotenv, set_key
 
 from .config import AgentConfig, ConfigError
 from .providers.gigachat import GigaChatProvider
@@ -17,11 +18,50 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="kinopolka-agent")
     parser.add_argument(
         "command",
-        choices=["doctor", "run-worker", "set-gigachat-key", "delete-gigachat-key"],
+        choices=["setup", "doctor", "run-worker", "set-gigachat-key", "delete-gigachat-key"],
         help="Check configured providers or manage the local GigaChat credential",
     )
     args = parser.parse_args()
     load_dotenv()
+    if args.command == "setup":
+        env_path = Path.cwd() / ".env"
+        print("Настройка локального агента Kinopolka. Секреты не попадут в GitHub.")
+        profile = input("Локальный профиль A/B [A]: ").strip().upper() or "A"
+        if profile not in {"A", "B"}:
+            print("Профиль должен быть A или B.", file=sys.stderr)
+            raise SystemExit(2)
+        providers_raw = input("Провайдеры на этом ПК (ollama,gigachat) [ollama]: ").strip() or "ollama"
+        providers = tuple(dict.fromkeys(x.strip().lower() for x in providers_raw.split(",") if x.strip()))
+        if not providers or set(providers) - {"ollama", "gigachat"}:
+            print("Допустимые провайдеры: ollama,gigachat.", file=sys.stderr)
+            raise SystemExit(2)
+        values = {
+            "KINOPOLKA_PROFILE_ID": profile,
+            "KINOPOLKA_ENABLED_PROVIDERS": ",".join(providers),
+            "OLLAMA_BASE_URL": input("Ollama URL [http://127.0.0.1:11434]: ").strip() or "http://127.0.0.1:11434",
+            "OLLAMA_MODEL": input("Имя установленной модели Ollama (если используется): ").strip(),
+            "GIGACHAT_MODEL": input("Имя модели GigaChat (если используется): ").strip(),
+            "SUPABASE_URL": input("Supabase Project URL: ").strip(),
+            "SUPABASE_PUBLISHABLE_KEY": getpass.getpass("Supabase publishable/anon key (ввод скрыт): ").strip(),
+            "KINOPOLKA_ROOM_ID": input("Код комнаты Kinopolka: ").strip(),
+            "KINOPOLKA_ROOM_TOKEN": getpass.getpass("Токен комнаты (ввод скрыт): ").strip(),
+            "KINOPOLKA_AGENT_ID": input("Уникальный ID этого ПК [agent-pc-a]: ").strip() or "agent-pc-a",
+        }
+        try:
+            AgentConfig.from_env(values)
+        except ConfigError as exc:
+            print(f"Проверь настройки: {exc}", file=sys.stderr)
+            raise SystemExit(2)
+        for key, value in values.items():
+            set_key(str(env_path), key, value, quote_mode="always")
+        if "gigachat" in providers:
+            secret = getpass.getpass("GigaChat API key (ввод скрыт, можно оставить пустым): ").strip()
+            if secret:
+                GigaChatProvider(profile).save_key(secret)
+        print(f"Настройки сохранены в {env_path}. Файл .env должен оставаться приватным.")
+        print("Следующий шаг: kinopolka-agent doctor")
+        return
+
     try:
         config = AgentConfig.from_env()
     except ConfigError as exc:
