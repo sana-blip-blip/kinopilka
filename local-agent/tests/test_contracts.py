@@ -16,6 +16,7 @@ def test_request_accepts_title_and_https_source():
     "https://192.168.1.1/",
     "https://user:pass@example.com/",
     "https://example.com:8443/",
+    "https://example.com:badport/",
 ])
 def test_rejects_unsafe_urls(url):
     with pytest.raises(ContractError):
