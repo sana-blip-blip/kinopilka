@@ -70,7 +70,9 @@ create table if not exists public.kinopolka_ai_room_settings (
 
 create table if not exists public.kinopolka_ai_jobs (
   job_id uuid primary key default gen_random_uuid(),
+  idempotency_key uuid not null default gen_random_uuid(),
   room_id text not null references public.kinopolka_rooms(room_id) on delete cascade,
+  constraint kinopolka_ai_jobs_room_idempotency unique (room_id, idempotency_key),
   title text not null check (char_length(btrim(title)) between 1 and 200),
   entity_type text not null check (entity_type in ('movie', 'series', 'game', 'book', 'anime', 'other')),
   source_url text check (source_url is null or (char_length(source_url) <= 2048 and source_url ~ '^https://')),
