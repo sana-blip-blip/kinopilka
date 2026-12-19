@@ -503,6 +503,49 @@
           </div>
         </div>
 
+        <!-- Room-wide AI autofill settings -->
+        <div class="p-4 rounded-2xl bg-violet-50/70 dark:bg-violet-950/20 border border-violet-200/80 dark:border-violet-900/50 space-y-3">
+          <div>
+            <h4 class="text-xs font-bold text-violet-900 dark:text-violet-200">Автозаполнение нейросетью</h4>
+            <p class="text-[11px] text-violet-800/80 dark:text-violet-300/80 mt-1">Настройки общие для комнаты: один основной провайдер и резервные по порядку. Ключи остаются на компьютерах с локальными агентами.</p>
+            <button type="button" id="btnDownloadAgentConfig" class="mt-2 px-3 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-violet-200 dark:border-violet-800 text-violet-700 dark:text-violet-300 text-[11px] font-semibold">Скачать конфигурацию для локального агента</button>
+            <p class="text-[10px] text-violet-700/70 dark:text-violet-300/70">Файл содержит секретный токен комнаты. Передавай его только участнику этой комнаты и не публикуй.</p>
+          </div>
+          <label class="block text-[11px] font-semibold text-stone-600 dark:text-zinc-300">Основной провайдер
+            <select id="aiPrimaryProvider" class="mt-1 w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-violet-200 dark:border-violet-900 text-xs">
+              <option value="ollama">Ollama (локальная модель)</option>
+              <option value="gigachat">GigaChat API</option>
+            </select>
+          </label>
+          <label class="block text-[11px] font-semibold text-stone-600 dark:text-zinc-300">Резервные провайдеры
+            <select id="aiFallbackProviders" multiple size="2" class="mt-1 w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-violet-200 dark:border-violet-900 text-xs">
+              <option value="ollama">Ollama (локальная модель)</option>
+              <option value="gigachat">GigaChat API</option>
+            </select>
+            <span class="block mt-1 font-normal text-stone-500 dark:text-zinc-400">Сейчас доступны два провайдера, поэтому можно выбрать один резервный. При добавлении новых провайдеров список расширится; порядок задаётся списком.</span>
+          </label>
+          <button type="button" id="btnSaveAiPolicy" class="px-3 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold">Сохранить настройки комнаты</button>
+          <div class="border-t border-violet-200/80 dark:border-violet-900/50 pt-3 space-y-2">
+            <label class="block text-[11px] font-semibold text-stone-600 dark:text-zinc-300">Название
+              <input id="aiTaskTitle" maxlength="200" type="text" placeholder="Например, Интерстеллар (2014)" class="mt-1 w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-violet-200 dark:border-violet-900 text-xs" />
+            </label>
+            <label class="block text-[11px] font-semibold text-stone-600 dark:text-zinc-300">Ссылка (необязательно)
+              <input id="aiTaskUrl" maxlength="2048" type="url" placeholder="https://..." class="mt-1 w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-violet-200 dark:border-violet-900 text-xs" />
+            </label>
+            <div class="flex gap-2">
+              <select id="aiTaskType" class="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-violet-200 dark:border-violet-900 text-xs">
+                <option value="movie">Фильм</option><option value="series">Сериал</option><option value="game">Игра</option><option value="book">Книга</option><option value="anime">Аниме</option><option value="other">Другое</option>
+              </select>
+              <button type="button" id="btnCreateAiTask" class="px-3 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold">Создать задание</button>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-semibold text-stone-600 dark:text-zinc-300">Последние задания</span>
+            <button type="button" id="btnRefreshAiJobs" class="text-[11px] font-semibold text-violet-700 dark:text-violet-300">Обновить</button>
+          </div>
+          <div id="aiJobsList" class="space-y-1 text-[11px] text-stone-500 dark:text-zinc-400">Очередь ещё не загружена.</div>
+        </div>
+
         <!-- Profile Names -->
         <div class="space-y-3">
           <h4 class="text-xs font-bold uppercase tracking-wider text-stone-400">Ваши имена и аватарки</h4>
@@ -2253,9 +2296,38 @@
       updateCloudUI();
       document.getElementById('syncModal').classList.remove('hidden');
       if (window.lucide) window.lucide.createIcons();
+      if (cloudConfig.enabled) {
+        loadAiRoomPolicy().catch(err => showToast(err.message, 'error'));
+        refreshAiJobs().catch(err => showToast(err.message, 'error'));
+      }
     });
     document.getElementById('closeSyncModal').addEventListener('click', () => {
       document.getElementById('syncModal').classList.add('hidden');
+    });
+
+    document.getElementById('btnDownloadAgentConfig').addEventListener('click', () => {
+      try { downloadAgentConfig(); } catch (err) { showToast(err.message, 'error'); }
+    });
+    document.getElementById('btnSaveAiPolicy').addEventListener('click', () => {
+      saveAiRoomPolicy().catch(err => showToast(err.message, 'error'));
+    });
+    document.getElementById('btnCreateAiTask').addEventListener('click', () => {
+      createAiTask().catch(err => showToast(err.message, 'error'));
+    });
+    document.getElementById('btnRefreshAiJobs').addEventListener('click', () => {
+      refreshAiJobs().catch(err => showToast(err.message, 'error'));
+    });
+    document.getElementById('aiJobsList').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-ai-accept]');
+      if (!button) return;
+      button.disabled = true;
+      acceptAiDraft(button.dataset.aiAccept).catch(err => showToast(err.message, 'error')).finally(() => { button.disabled = false; });
+    });
+    document.getElementById('aiPrimaryProvider').addEventListener('change', () => {
+      const primary = document.getElementById('aiPrimaryProvider').value;
+      Array.from(document.getElementById('aiFallbackProviders').options).forEach(option => {
+        if (option.value === primary) option.selected = false;
+      });
     });
 
     document.getElementById('btnSaveProfiles').addEventListener('click', () => {
@@ -2592,6 +2664,167 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
         } else {
           msgEl.classList.add('hidden');
         }
+      }
+    }
+
+    function downloadAgentConfig() {
+      if (!cloudConfig.enabled || !cloudConfig.url || !cloudConfig.key || !cloudConfig.room || !isValidRoomToken(cloudConfig.roomToken)) {
+        throw new Error('Сначала подключите облачную комнату.');
+      }
+      const payload = {
+        supabase_url: cloudConfig.url,
+        publishable_key: cloudConfig.key,
+        room_id: cloudConfig.room,
+        room_token: cloudConfig.roomToken,
+      };
+      downloadFile('kinopolka-agent-room.json', JSON.stringify(payload, null, 2), 'application/json');
+      showToast('Конфигурация агента скачана. Не публикуй этот файл.');
+    }
+
+    async function aiQueueRequest(path, options = {}) {
+      if (!cloudConfig.enabled || !cloudConfig.url || !cloudConfig.key || !cloudConfig.room || !isValidRoomToken(cloudConfig.roomToken)) {
+        throw new Error('Сначала подключите облачную комнату.');
+      }
+      const response = await fetch(`${cloudConfig.url}/rest/v1/${path}`, {
+        ...options,
+        headers: sbHeaders({ 'Accept': 'application/json', ...(options.headers || {}) }),
+      });
+      if (!response.ok) {
+        const detail = await response.text().catch(() => '');
+        throw new Error(`Supabase HTTP ${response.status}: ${detail.slice(0, 240)}`);
+      }
+      if (response.status === 204) return null;
+      const raw = await response.text();
+      return raw ? JSON.parse(raw) : null;
+    }
+
+    async function loadAiRoomPolicy() {
+      const rows = await aiQueueRequest(`kinopolka_ai_room_settings?room_id=eq.${encodeURIComponent(cloudConfig.room)}&select=primary_provider,fallback_providers`);
+      const policy = Array.isArray(rows) ? rows[0] : null;
+      if (!policy) return;
+      const primary = document.getElementById('aiPrimaryProvider');
+      const fallback = document.getElementById('aiFallbackProviders');
+      if (primary && ['ollama', 'gigachat'].includes(policy.primary_provider)) primary.value = policy.primary_provider;
+      if (fallback) {
+        const selected = new Set(Array.isArray(policy.fallback_providers) ? policy.fallback_providers : []);
+        Array.from(fallback.options).forEach(option => { option.selected = selected.has(option.value); });
+      }
+    }
+
+    async function saveAiRoomPolicy() {
+      const primary = document.getElementById('aiPrimaryProvider').value;
+      const fallbackSelect = document.getElementById('aiFallbackProviders');
+      const fallback = Array.from(fallbackSelect.selectedOptions).map(option => option.value).filter(value => value !== primary);
+      if (new Set(fallback).size !== fallback.length || fallback.length > 1) {
+        throw new Error('Сейчас доступны Ollama и GigaChat, поэтому можно выбрать только один резервный провайдер.');
+      }
+      await aiQueueRequest('kinopolka_ai_room_settings?on_conflict=room_id', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({ room_id: cloudConfig.room, primary_provider: primary, fallback_providers: fallback, updated_at: new Date().toISOString() }),
+      });
+      showToast('Настройки AI комнаты сохранены');
+    }
+
+    async function createAiTask() {
+      const title = document.getElementById('aiTaskTitle').value.trim();
+      const sourceUrl = document.getElementById('aiTaskUrl').value.trim();
+      const entityType = document.getElementById('aiTaskType').value;
+      if (!title || title.length > 200) throw new Error('Введите название длиной до 200 символов.');
+      if (sourceUrl) {
+        try {
+          const parsed = new URL(sourceUrl);
+          if (parsed.protocol !== 'https:' || parsed.username || parsed.password || sourceUrl.length > 2048) throw new Error();
+        } catch { throw new Error('Ссылка должна быть корректным HTTPS-адресом.'); }
+      }
+      const rows = await aiQueueRequest(`kinopolka_ai_room_settings?room_id=eq.${encodeURIComponent(cloudConfig.room)}&select=primary_provider,fallback_providers`);
+      const policy = Array.isArray(rows) ? rows[0] : null;
+      if (!policy || !['ollama', 'gigachat'].includes(policy.primary_provider)) throw new Error('Сначала сохраните настройки AI комнаты.');
+      const order = [policy.primary_provider, ...(Array.isArray(policy.fallback_providers) ? policy.fallback_providers : [])];
+      if (new Set(order).size !== order.length || order.length > 6) throw new Error('Некорректный порядок AI-провайдеров.');
+      await aiQueueRequest('kinopolka_ai_jobs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Prefer': 'return=minimal' },
+        body: JSON.stringify({ room_id: cloudConfig.room, title, entity_type: entityType, source_url: sourceUrl || null, provider_order: order }),
+      });
+      document.getElementById('aiTaskTitle').value = '';
+      document.getElementById('aiTaskUrl').value = '';
+      showToast('Задание добавлено в очередь');
+      await refreshAiJobs();
+    }
+
+    async function acceptAiDraft(jobId) {
+      const rows = await aiQueueRequest(`kinopolka_ai_jobs?job_id=eq.${encodeURIComponent(jobId)}&select=job_id,status,result`);
+      const job = Array.isArray(rows) ? rows[0] : null;
+      if (!job || job.status !== 'draft_ready' || !job.result) throw new Error('Готовый черновик не найден.');
+      if (state.items.some(item => item.id === 'ai_' + String(job.job_id).replace(/-/g, ''))) {
+        throw new Error('Эта карточка уже добавлена.');
+      }
+      const result = job.result;
+      const candidate = sanitizeItem({
+        id: 'ai_' + String(job.job_id).replace(/-/g, ''),
+        title: result.title,
+        category: result.category,
+        status: 'planned',
+        duration: result.duration || '',
+        epCurrent: null,
+        epTotal: null,
+        ratingA: null,
+        ratingB: null,
+        commentA: '',
+        commentB: '',
+        poster: result.poster_url || '',
+        description: result.description || '',
+        note: result.release_year ? 'Год выпуска: ' + result.release_year : '',
+        updatedAt: Date.now(),
+      }, getCategories());
+      if (!candidate) throw new Error('Черновик не прошёл проверку карточки. Проверь категорию и поля.');
+      state.items.unshift(candidate);
+      saveState();
+      renderAll();
+      showToast('Карточка добавлена в библиотеку');
+      await refreshAiJobs();
+    }
+
+    async function refreshAiJobs() {
+      const box = document.getElementById('aiJobsList');
+      if (!box) return;
+      const rows = await aiQueueRequest(`kinopolka_ai_jobs?room_id=eq.${encodeURIComponent(cloudConfig.room)}&select=job_id,title,status,assigned_provider,result,last_error_code,created_at&order=created_at.desc&limit=8`);
+      if (!Array.isArray(rows) || !rows.length) {
+        box.textContent = 'Заданий пока нет.';
+        return;
+      }
+      box.replaceChildren();
+      for (const job of rows) {
+        const line = document.createElement('div');
+        line.className = 'rounded-lg bg-white/80 dark:bg-zinc-900/70 border border-violet-100 dark:border-violet-900/50 px-2.5 py-2 flex items-center justify-between gap-2';
+        const label = document.createElement('span');
+        label.className = 'min-w-0 truncate';
+        label.textContent = String(job.title || 'Без названия').slice(0, 200);
+        const status = document.createElement('span');
+        status.className = 'shrink-0 font-semibold';
+        const names = { queued: 'В очереди', processing: 'Обработка', draft_ready: 'Черновик готов', failed: 'Ошибка', cancelled: 'Отменено' };
+        status.textContent = names[job.status] || 'Неизвестно';
+        line.append(label, status);
+        if (job.status === 'draft_ready' && job.result) {
+          const details = document.createElement('details');
+          details.className = 'basis-full';
+          const summary = document.createElement('summary');
+          summary.className = 'cursor-pointer text-violet-700 dark:text-violet-300 font-semibold';
+          summary.textContent = 'Показать черновик';
+          const pre = document.createElement('pre');
+          pre.className = 'mt-1 whitespace-pre-wrap break-words text-[10px]';
+          pre.textContent = JSON.stringify(job.result, null, 2);
+          const accept = document.createElement('button');
+          accept.type = 'button';
+          accept.dataset.aiAccept = job.job_id;
+          accept.className = 'mt-2 px-2.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-[10px] font-semibold';
+          accept.textContent = 'Добавить в библиотеку';
+          details.append(summary, pre, accept);
+          line.classList.add('flex-wrap');
+          line.append(details);
+        }
+        box.append(line);
       }
     }
 

@@ -57,20 +57,20 @@ Add optional metadata autofill without making GitHub Pages host a backend or bin
 - Add a common provider result/error contract. Never fallback on invalid room policy or user cancellation. Shared generation pipeline and draft validation are implemented.
 
 ### Phase 3 — queue protocol and database
-- Design idempotent jobs, leases/atomic claims, retry limits, expiry, provider attempt history, status transitions, and result payload limits.
-- Add SQL migration plus RLS tests. Keep the existing room table and unrelated policies intact.
+- Design idempotent jobs, leases/atomic claims, retry limits, expiry, provider attempt history, status transitions, and result payload limits. Additive SQL schema/RPCs, Python state model, outbound Supabase REST client, and polling worker are implemented in PR #3; live database deployment and site enqueue integration remain.
+- Add SQL migration plus RLS tests. Keep the existing room table and unrelated policies intact. Migration and PostgreSQL smoke test are prepared in PR #3. CI exposed and fixed a NOT NULL lease/deadline conflict; rerun CI before considering this phase verified. No live migration has been applied.
 - Enforce one active provider plus ordered fallbacks at the database/task coordinator boundary.
 - Ensure agents only process provider jobs they advertise. Current profile labels are not authentication.
 
 ### Phase 4 — site integration
-- Add room-level primary-provider dropdown and ordered fallback multi-select.
-- Add title/URL-to-task UI, progress, cancellation, and draft review.
-- Never send provider credentials from the browser to Supabase.
-- Preserve manual card creation and existing sync when no agent is online.
+- Add room-level primary-provider dropdown and fallback multi-select in the room sync/settings modal. Implemented for current providers (one fallback is possible while only two providers exist).
+- Add title-to-task UI, queue status refresh, and draft preview/acceptance into the local library. Implemented; source URL input and cancellation remain deferred.
+- Never send provider credentials from the browser to Supabase. Implemented: only room token and public Supabase key are used by the browser.
+- Preserve manual card creation and existing sync when no agent is online. Manual creation remains unchanged.
 
 ### Phase 5 — release and verification
 - Test two agents in one room, different provider capabilities, primary failure/fallback order, offline/online transitions, duplicate submissions, malformed provider output, and key rotation.
-- Run Python tests and SQL/RLS tests before merging.
+- Run Python tests, Node syntax validation, and SQL/RLS tests before merging. CI workflow covers these checks.
 - Deploy to GitHub Pages only after the user approves the PR.
 
 ## Compatibility check
@@ -80,12 +80,13 @@ Add optional metadata autofill without making GitHub Pages host a backend or bin
 - Room has one primary and optional backups: **compatible**; policy module validates exactly one primary and unique ordered fallbacks.
 - One participant local, the other GigaChat: **compatible**; separate agents advertise different capabilities and keep their own credentials.
 - Paste a key once: **partially automated**; GigaChat key can be stored in Windows Credential Manager. Ollama/model download requires explicit user confirmation and hardware/disk checks.
-- No model generation enabled yet: **compatible**; the current branch includes diagnostics and policy validation only.
+- Provider generation adapters are implemented locally; they remain opt-in and are not started automatically. The queue client, worker, room policy UI, enqueue flow, queue status, and draft acceptance are implemented in PR #3.
+- Queue worker now polls via outbound HTTPS and only claims jobs for locally enabled providers; it reads category keys from the shared room data and returns validated drafts. The site can configure room policy and enqueue tasks. The worker must not be started against the live room until the SQL migration is applied.
 - Important limitation: current A/B profile switcher is not login/authentication and cannot safely enforce identity-level authorization.
 
 ## Decisions deferred
 
 - Exact default Ollama model and quantization (depends on each PC's RAM/VRAM).
 - GigaChat API plan/scope and possible usage charges/limits.
-- Final queue schema and RLS SQL until the live Supabase schema/policies are inspected.
+- Applying the queue migration to the live Supabase project until its current schema and RLS policies are inspected.
 - Kinopoisk and other metadata source adapters, explicitly after the agent/queue foundation.
