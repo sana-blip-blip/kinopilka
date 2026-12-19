@@ -1,0 +1,28 @@
+name: Local agent tests
+
+on:
+  pull_request:
+    paths:
+      - 'local-agent/**'
+      - '.github/workflows/local-agent-tests.yml'
+  push:
+    branches: [feature/independent-ai-agent]
+    paths:
+      - 'local-agent/**'
+      - '.github/workflows/local-agent-tests.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ['3.11', '3.12']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install package and tests
+        run: python -m pip install -e './local-agent[dev]'
+      - name: Run tests
+        run: pytest -q local-agent/tests
