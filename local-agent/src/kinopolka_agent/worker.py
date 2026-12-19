@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Callable
-
 from .config import AgentConfig
 from .contracts import MetadataRequest
 from .generation import generate_metadata_draft
