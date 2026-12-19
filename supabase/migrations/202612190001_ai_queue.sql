@@ -82,7 +82,7 @@ create table if not exists public.kinopolka_ai_jobs (
   assigned_provider text,
   lease_owner text,
   lease_expires_at timestamptz,
-  provider_deadline_at timestamptz default (now() + interval '120 seconds'), -- NULL while a provider holds the lease
+  provider_deadline_at timestamptz not null default now(), -- immediately claimable by the primary provider
   result jsonb,
   last_error_code text,
   created_at timestamptz not null default now(),
