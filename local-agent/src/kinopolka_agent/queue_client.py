@@ -4,7 +4,9 @@ import json
 import re
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlencode
+from urllib.parse import urlencode, urlparse
+
+from .config import _is_public_supabase_key
 from urllib.request import Request, urlopen
 
 
@@ -24,10 +26,18 @@ class SupabaseQueueClient:
         timeout: float = 15.0,
     ) -> None:
         base = project_url.strip().rstrip("/")
-        if not base.startswith("https://") or len(base) > 300:
-            raise ValueError("SUPABASE_URL must be an HTTPS project URL")
-        if not publishable_key or "service_role" in publishable_key.lower():
-            raise ValueError("A public anon/publishable key is required; service-role keys are forbidden")
+        parsed = urlparse(base)
+        host = (parsed.hostname or "").lower()
+        if (
+            len(base) > 300
+            or parsed.scheme != "https"
+            or not re.fullmatch(r"[a-z0-9-]+\\.supabase\\.co", host)
+            or parsed.username or parsed.password or parsed.port
+            or parsed.path or parsed.query or parsed.fragment
+        ):
+            raise ValueError("SUPABASE_URL must be an HTTPS Supabase project URL")
+        if not _is_public_supabase_key(publishable_key):
+            raise ValueError("A public anon/publishable key is required; secret/service-role keys are forbidden")
         if not re.fullmatch(r"[A-Za-z0-9_-]{2,64}", room_id):
             raise ValueError("Invalid room ID")
         if not re.fullmatch(r"[A-Fa-f0-9]{64}", room_token):
