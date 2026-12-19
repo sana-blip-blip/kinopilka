@@ -6,7 +6,7 @@ from kinopolka_agent.queue_client import QueueClientError, SupabaseQueueClient
 def client():
     return SupabaseQueueClient(
         "https://example.supabase.co",
-        "sb_publishable_test",
+        "sb_publishable_test_123456",
         "room-01",
         "a" * 64,
     )
@@ -22,11 +22,18 @@ def test_queue_client_rejects_service_role_key():
         )
 
 
+def test_queue_client_rejects_untrusted_supabase_host_and_secret_key():
+    with pytest.raises(ValueError):
+        SupabaseQueueClient("https://example.com", "sb_publishable_test_123456", "room-01", "a" * 64)
+    with pytest.raises(ValueError):
+        SupabaseQueueClient("https://example.supabase.co", "sb_secret_test_123456", "room-01", "a" * 64)
+
+
 def test_queue_client_rejects_non_https_and_invalid_token():
     with pytest.raises(ValueError):
-        SupabaseQueueClient("http://example.supabase.co", "sb_publishable_test", "room-01", "a" * 64)
+        SupabaseQueueClient("http://example.supabase.co", "sb_publishable_test_123456", "room-01", "a" * 64)
     with pytest.raises(ValueError):
-        SupabaseQueueClient("https://example.supabase.co", "sb_publishable_test", "room-01", "not-a-token")
+        SupabaseQueueClient("https://example.supabase.co", "sb_publishable_test_123456", "room-01", "not-a-token")
 
 
 def test_room_categories_are_read_from_shared_room_data(monkeypatch):
