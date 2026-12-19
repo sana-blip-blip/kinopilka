@@ -49,12 +49,12 @@ Add optional metadata autofill without making GitHub Pages host a backend or bin
 - Shared metadata request/draft contracts with strict field allowlist, length limits, category allowlist, and public HTTPS URL validation.
 - GigaChat credential storage and API connectivity/model-list diagnostic with TLS verification.
 - Each agent can enable one or more local provider adapters; the room's primary/fallback policy is separate.
-- Add automated tests and GitHub Actions for configuration and provider policy.
+- Add automated tests and GitHub Actions for configuration, provider policy, request/draft validation, and generation pipeline.
 
 ### Phase 2 — provider generation
-- Implement Ollama chat with structured JSON output and bounded timeout.
-- Implement GigaChat structured generation using the official SDK; keep TLS verification enabled.
-- Add a common provider result/error contract. Never fallback on invalid room policy or user cancellation.
+- Implement Ollama chat with structured JSON output and bounded timeout. Implemented using local `/api/chat` JSON mode.
+- Implement GigaChat structured generation using the official SDK; keep TLS verification enabled. Implemented as a JSON-response adapter.
+- Add a common provider result/error contract. Never fallback on invalid room policy or user cancellation. Shared generation pipeline and draft validation are implemented.
 
 ### Phase 3 — queue protocol and database
 - Design idempotent jobs, leases/atomic claims, retry limits, expiry, provider attempt history, status transitions, and result payload limits.
