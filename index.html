@@ -2920,6 +2920,12 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
     async function startBrowserOllamaWorker(restoring = false) {
       if (ollamaBrowserState.running) return;
       if (!cloudConfig.enabled) throw new Error('Сначала подключи облачную комнату в настройках.');
+      const policies = await aiQueueRequest('kinopolka_ai_room_settings?room_id=eq.' + encodeURIComponent(cloudConfig.room) + '&select=primary_provider,fallback_providers');
+      const roomPolicy = Array.isArray(policies) ? policies[0] : null;
+      if (!roomPolicy || roomPolicy.primary_provider !== 'ollama'
+          || (Array.isArray(roomPolicy.fallback_providers) && roomPolicy.fallback_providers.length)) {
+        throw new Error('Сначала сохрани настройки комнаты: Ollama должна быть единственным провайдером. Открой настройки AI, выбери Ollama основной, очисти резервные варианты и нажми «Сохранить настройки комнаты».');
+      }
       ollamaLocalConfig.baseUrl = normalizeOllamaBaseUrl(document.getElementById('ollamaBaseUrl').value || ollamaLocalConfig.baseUrl);
       document.getElementById('ollamaBaseUrl').value = ollamaLocalConfig.baseUrl;
       const available = await refreshOllamaModels(false);
