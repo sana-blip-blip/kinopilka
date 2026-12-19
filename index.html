@@ -2309,6 +2309,12 @@
     document.getElementById('btnRefreshAiJobs').addEventListener('click', () => {
       refreshAiJobs().catch(err => showToast(err.message, 'error'));
     });
+    document.getElementById('aiJobsList').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-ai-accept]');
+      if (!button) return;
+      button.disabled = true;
+      acceptAiDraft(button.dataset.aiAccept).catch(err => showToast(err.message, 'error')).finally(() => { button.disabled = false; });
+    });
     document.getElementById('aiPrimaryProvider').addEventListener('change', () => {
       const primary = document.getElementById('aiPrimaryProvider').value;
       Array.from(document.getElementById('aiFallbackProviders').options).forEach(option => {
@@ -2717,6 +2723,39 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
       await refreshAiJobs();
     }
 
+    async function acceptAiDraft(jobId) {
+      const rows = await aiQueueRequest(`kinopolka_ai_jobs?job_id=eq.${encodeURIComponent(jobId)}&select=job_id,status,result`);
+      const job = Array.isArray(rows) ? rows[0] : null;
+      if (!job || job.status !== 'draft_ready' || !job.result) throw new Error('Готовый черновик не найден.');
+      if (state.items.some(item => item.id === 'ai_' + String(job.job_id).replace(/-/g, ''))) {
+        throw new Error('Эта карточка уже добавлена.');
+      }
+      const result = job.result;
+      const candidate = sanitizeItem({
+        id: 'ai_' + String(job.job_id).replace(/-/g, ''),
+        title: result.title,
+        category: result.category,
+        status: 'planned',
+        duration: result.duration || '',
+        epCurrent: null,
+        epTotal: null,
+        ratingA: null,
+        ratingB: null,
+        commentA: '',
+        commentB: '',
+        poster: result.poster_url || '',
+        description: result.description || '',
+        note: result.release_year ? 'Год выпуска: ' + result.release_year : '',
+        updatedAt: Date.now(),
+      }, getCategories());
+      if (!candidate) throw new Error('Черновик не прошёл проверку карточки. Проверь категорию и поля.');
+      state.items.unshift(candidate);
+      saveState();
+      renderAll();
+      showToast('Карточка добавлена в библиотеку');
+      await refreshAiJobs();
+    }
+
     async function refreshAiJobs() {
       const box = document.getElementById('aiJobsList');
       if (!box) return;
@@ -2746,7 +2785,12 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
           const pre = document.createElement('pre');
           pre.className = 'mt-1 whitespace-pre-wrap break-words text-[10px]';
           pre.textContent = JSON.stringify(job.result, null, 2);
-          details.append(summary, pre);
+          const accept = document.createElement('button');
+          accept.type = 'button';
+          accept.dataset.aiAccept = job.job_id;
+          accept.className = 'mt-2 px-2.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-[10px] font-semibold';
+          accept.textContent = 'Добавить в библиотеку';
+          details.append(summary, pre, accept);
           line.classList.add('flex-wrap');
           line.append(details);
         }
