@@ -517,12 +517,12 @@
               <option value="gigachat">GigaChat API</option>
             </select>
           </label>
-          <label class="block text-[11px] font-semibold text-stone-600 dark:text-zinc-300">Резервные провайдеры (можно несколько)
+          <label class="block text-[11px] font-semibold text-stone-600 dark:text-zinc-300">Резервные провайдеры
             <select id="aiFallbackProviders" multiple size="2" class="mt-1 w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-violet-200 dark:border-violet-900 text-xs">
               <option value="ollama">Ollama (локальная модель)</option>
               <option value="gigachat">GigaChat API</option>
             </select>
-            <span class="block mt-1 font-normal text-stone-500 dark:text-zinc-400">Порядок резервирования пока задаётся порядком в списке: Ollama, затем GigaChat.</span>
+            <span class="block mt-1 font-normal text-stone-500 dark:text-zinc-400">Сейчас доступны два провайдера, поэтому можно выбрать один резервный. При добавлении новых провайдеров список расширится; порядок задаётся списком.</span>
           </label>
           <button type="button" id="btnSaveAiPolicy" class="px-3 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold">Сохранить настройки комнаты</button>
           <div class="border-t border-violet-200/80 dark:border-violet-900/50 pt-3 space-y-2">
@@ -2716,7 +2716,7 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
       const fallbackSelect = document.getElementById('aiFallbackProviders');
       const fallback = Array.from(fallbackSelect.selectedOptions).map(option => option.value).filter(value => value !== primary);
       if (new Set(fallback).size !== fallback.length || fallback.length > 1) {
-        throw new Error('Выберите не более одного резервного провайдера: сейчас поддерживаются Ollama и GigaChat.');
+        throw new Error('Сейчас доступны Ollama и GigaChat, поэтому можно выбрать только один резервный провайдер.');
       }
       await aiQueueRequest('kinopolka_ai_room_settings?on_conflict=room_id', {
         method: 'POST',
