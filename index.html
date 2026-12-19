@@ -2461,7 +2461,7 @@
 
     // ===== Cloud Sync (Supabase REST) =====
     const CLOUD_KEY = 'kinopolka_cloud_cfg_v1';
-    const SUPABASE_SQL = `create table if not exists public.kinopolka_rooms (
+    const SUPABASE_SQL = \`create table if not exists public.kinopolka_rooms (
   room_id text primary key,
   access_token text,
   data jsonb not null default '{}'::jsonb,
@@ -2480,8 +2480,8 @@ drop policy if exists "kinopolka_room_token_read" on public.kinopolka_rooms;
 drop policy if exists "kinopolka_room_token_insert" on public.kinopolka_rooms;
 drop policy if exists "kinopolka_room_token_update" on public.kinopolka_rooms;
 
--- Require a high-entropy 256-bit hex capability token for every room.
-do $
+-- Require a 256-bit hex room capability token.
+do $kinopolka$
 begin
   if not exists (
     select 1 from pg_constraint
@@ -2490,7 +2490,23 @@ begin
   ) then
     alter table public.kinopolka_rooms
       add constraint kinopolka_rooms_access_token_format
-      check (access_token ~ '^[a-f0-9]{64}`;
+      check (access_token is null or access_token ~ '^[a-f0-9]{64}$');
+  end if;
+end
+$kinopolka$;
+
+create policy "kinopolka_room_token_read" on public.kinopolka_rooms
+  for select to anon
+  using (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), ''));
+
+create policy "kinopolka_room_token_insert" on public.kinopolka_rooms
+  for insert to anon
+  with check (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), '') and access_token ~ '^[a-f0-9]{64}$');
+
+create policy "kinopolka_room_token_update" on public.kinopolka_rooms
+  for update to anon
+  using (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), ''))
+  with check (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), '') and access_token ~ '^[a-f0-9]{64}$');\`;
 
     let cloudConfig = loadCloudConfig();
     let cloudStatus = { state: 'offline', message: '', lastSync: null };
