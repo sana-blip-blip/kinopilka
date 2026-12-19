@@ -279,12 +279,90 @@ begin
      or (
        p_draft ? 'release_year'
        and p_draft->'release_year' <> 'null'::jsonb
+       and case
+         when jsonb_typeof(p_draft->'release_year') = 'number'
+           and p_draft->>'release_year' ~ '^[0-9]{4}
+     or (
+       p_draft ? 'poster_url'
+       and p_draft->'poster_url' <> 'null'::jsonb
        and (
-         jsonb_typeof(p_draft->'release_year') <> 'number'
-         or (p_draft->>'release_year')::numeric < 1888
-         or (p_draft->>'release_year')::numeric > 2100
-         or trunc((p_draft->>'release_year')::numeric) <> (p_draft->>'release_year')::numeric
+         jsonb_typeof(p_draft->'poster_url') <> 'string'
+         or char_length(p_draft->>'poster_url') > 2048
+         or p_draft->>'poster_url' !~ '^https://'
        )
+     )
+     or not exists (
+       select 1 from public.kinopolka_rooms r
+       where r.room_id = v_job.room_id
+         and coalesce(r.data->'categories', '{}'::jsonb) ? (p_draft->>'category')
+     ) then
+    raise exception 'draft_invalid' using errcode = '22023';
+  end if;
+
+  insert into public.kinopolka_ai_attempts(job_id, room_id, provider, agent_id, outcome)
+  values (v_job.job_id, v_job.room_id, v_job.assigned_provider, p_agent_id, 'success');
+  update public.kinopolka_ai_jobs
+    set status = 'draft_ready', result = p_draft, assigned_provider = null,
+        lease_owner = null, lease_expires_at = null, updated_at = now()
+    where job_id = p_job_id;
+  return true;
+end;
+$$;
+
+create or replace function public.kinopolka_fail_ai_job(
+  p_job_id uuid,
+  p_agent_id text,
+  p_error_code text default 'provider_failed'
+) returns text
+language plpgsql security definer
+set search_path = pg_catalog, public
+as $$
+declare
+  v_job public.kinopolka_ai_jobs%rowtype;
+  v_next text;
+begin
+  select * into v_job from public.kinopolka_ai_jobs
+  where job_id = p_job_id for update;
+  if not found or not public.kinopolka_ai_room_token_valid(v_job.room_id) then
+    raise exception 'job_not_found_or_unauthorized' using errcode = '42501';
+  end if;
+  if v_job.status <> 'processing' or v_job.lease_owner <> p_agent_id or v_job.lease_expires_at <= now() then
+    raise exception 'job_lease_invalid' using errcode = '40001';
+  end if;
+
+  insert into public.kinopolka_ai_attempts(job_id, room_id, provider, agent_id, outcome, error_code)
+  values (v_job.job_id, v_job.room_id, v_job.assigned_provider, p_agent_id, 'failed',
+          left(coalesce(p_error_code, 'provider_failed'),  80));
+  v_next := v_job.provider_order[cardinality(v_job.attempted_providers) + 2];
+  update public.kinopolka_ai_jobs
+    set attempted_providers = attempted_providers || assigned_provider,
+        status = case when v_next is null then 'failed' else 'queued' end,
+        assigned_provider = null, lease_owner = null, lease_expires_at = null,
+        provider_deadline_at = case when v_next is null then provider_deadline_at else now() + interval '120 seconds' end,
+        last_error_code = left(coalesce(p_error_code, 'provider_failed'), 80),
+        updated_at = now()
+    where job_id = p_job_id;
+  return coalesce(v_next, 'failed');
+end;
+$$;
+
+revoke all on function public.kinopolka_valid_provider_sequence(text[]) from public, authenticated;
+revoke all on function public.kinopolka_ai_room_token_valid(text) from public, authenticated;
+revoke all on function public.kinopolka_claim_ai_job(text, text, text[], integer) from public, authenticated;
+revoke all on function public.kinopolka_complete_ai_job(uuid, text, jsonb) from public, authenticated;
+revoke all on function public.kinopolka_fail_ai_job(uuid, text, text) from public, authenticated;
+grant execute on function public.kinopolka_valid_provider_sequence(text[]) to anon;
+grant execute on function public.kinopolka_ai_room_token_valid(text) to anon;
+grant execute on function public.kinopolka_claim_ai_job(text, text, text[], integer) to anon;
+grant execute on function public.kinopolka_complete_ai_job(uuid, text, jsonb) to anon;
+grant execute on function public.kinopolka_fail_ai_job(uuid, text, text) to anon;
+
+comment on table public.kinopolka_ai_jobs is 'Room-scoped AI metadata jobs. Drafts require human approval; agents use RPC leases.';
+comment on table public.kinopolka_ai_attempts is 'Append-only provider attempt history for fallback/audit visibility.';
+
+         then (p_draft->>'release_year')::integer not between 1888 and 2100
+         else true
+       end
      )
      or (
        p_draft ? 'poster_url'
