@@ -22,6 +22,17 @@ as $$
        from unnest(coalesce(p_fallbacks, '{}'::text[])) as provider);
 $$;
 
+create or replace function public.kinopolka_valid_provider_sequence(p_order text[])
+returns boolean
+language sql immutable
+set search_path = pg_catalog
+as $
+  select coalesce(cardinality(p_order), 0) between 1 and 6
+    and p_order[1] in ('ollama', 'gigachat')
+    and cardinality(p_order) = (select count(distinct provider)::integer from unnest(p_order) as provider)
+    and coalesce((select bool_and(provider in ('ollama', 'gigachat')) from unnest(p_order) as provider), false);
+$;
+
 create or replace function public.kinopolka_ai_room_token_valid(p_room_id text)
 returns boolean
 language sql stable security definer
@@ -54,12 +65,7 @@ create table if not exists public.kinopolka_ai_jobs (
   title text not null check (char_length(btrim(title)) between 1 and 200),
   entity_type text not null check (entity_type in ('movie', 'series', 'game', 'book', 'anime', 'other')),
   source_url text check (source_url is null or (char_length(source_url) <= 2048 and source_url ~ '^https://')),
-  provider_order text[] not null check (
-    cardinality(provider_order) between 1 and 6
-    and provider_order[1] in ('ollama', 'gigachat')
-    and cardinality(provider_order) = (select count(distinct p)::integer from unnest(provider_order) as p)
-    and not exists (select 1 from unnest(provider_order) as p where p not in ('ollama', 'gigachat'))
-  ),
+  provider_order text[] not null check (public.kinopolka_valid_provider_sequence(provider_order)),
   attempted_providers text[] not null default '{}'::text[],
   status text not null default 'queued' check (status in ('queued', 'processing', 'draft_ready', 'failed', 'cancelled')),
   assigned_provider text,
@@ -299,10 +305,12 @@ begin
 end;
 $$;
 
+revoke all on function public.kinopolka_valid_provider_sequence(text[]) from public, authenticated;
 revoke all on function public.kinopolka_ai_room_token_valid(text) from public, authenticated;
 revoke all on function public.kinopolka_claim_ai_job(text, text, text[], integer) from public, authenticated;
 revoke all on function public.kinopolka_complete_ai_job(uuid, text, jsonb) from public, authenticated;
 revoke all on function public.kinopolka_fail_ai_job(uuid, text, text) from public, authenticated;
+grant execute on function public.kinopolka_valid_provider_sequence(text[]) to anon;
 grant execute on function public.kinopolka_ai_room_token_valid(text) to anon;
 grant execute on function public.kinopolka_claim_ai_job(text, text, text[], integer) to anon;
 grant execute on function public.kinopolka_complete_ai_job(uuid, text, jsonb) to anon;
