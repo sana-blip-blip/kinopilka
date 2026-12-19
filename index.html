@@ -526,8 +526,11 @@
           </label>
           <button type="button" id="btnSaveAiPolicy" class="px-3 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold">Сохранить настройки комнаты</button>
           <div class="border-t border-violet-200/80 dark:border-violet-900/50 pt-3 space-y-2">
-            <label class="block text-[11px] font-semibold text-stone-600 dark:text-zinc-300">Название или ссылка для автозаполнения
+            <label class="block text-[11px] font-semibold text-stone-600 dark:text-zinc-300">Название
               <input id="aiTaskTitle" maxlength="200" type="text" placeholder="Например, Интерстеллар (2014)" class="mt-1 w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-violet-200 dark:border-violet-900 text-xs" />
+            </label>
+            <label class="block text-[11px] font-semibold text-stone-600 dark:text-zinc-300">Ссылка (необязательно)
+              <input id="aiTaskUrl" maxlength="2048" type="url" placeholder="https://..." class="mt-1 w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-violet-200 dark:border-violet-900 text-xs" />
             </label>
             <div class="flex gap-2">
               <select id="aiTaskType" class="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-violet-200 dark:border-violet-900 text-xs">
@@ -2725,8 +2728,15 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
 
     async function createAiTask() {
       const title = document.getElementById('aiTaskTitle').value.trim();
+      const sourceUrl = document.getElementById('aiTaskUrl').value.trim();
       const entityType = document.getElementById('aiTaskType').value;
       if (!title || title.length > 200) throw new Error('Введите название длиной до 200 символов.');
+      if (sourceUrl) {
+        try {
+          const parsed = new URL(sourceUrl);
+          if (parsed.protocol !== 'https:' || parsed.username || parsed.password || sourceUrl.length > 2048) throw new Error();
+        } catch { throw new Error('Ссылка должна быть корректным HTTPS-адресом.'); }
+      }
       const rows = await aiQueueRequest(`kinopolka_ai_room_settings?room_id=eq.${encodeURIComponent(cloudConfig.room)}&select=primary_provider,fallback_providers`);
       const policy = Array.isArray(rows) ? rows[0] : null;
       if (!policy || !['ollama', 'gigachat'].includes(policy.primary_provider)) throw new Error('Сначала сохраните настройки AI комнаты.');
@@ -2735,9 +2745,10 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
       await aiQueueRequest('kinopolka_ai_jobs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Prefer': 'return=minimal' },
-        body: JSON.stringify({ room_id: cloudConfig.room, title, entity_type: entityType, provider_order: order }),
+        body: JSON.stringify({ room_id: cloudConfig.room, title, entity_type: entityType, source_url: sourceUrl || null, provider_order: order }),
       });
       document.getElementById('aiTaskTitle').value = '';
+      document.getElementById('aiTaskUrl').value = '';
       showToast('Задание добавлено в очередь');
       await refreshAiJobs();
     }
