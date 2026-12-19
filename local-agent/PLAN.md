@@ -57,8 +57,8 @@ Add optional metadata autofill without making GitHub Pages host a backend or bin
 - Add a common provider result/error contract. Never fallback on invalid room policy or user cancellation. Shared generation pipeline and draft validation are implemented.
 
 ### Phase 3 — queue protocol and database
-- Design idempotent jobs, leases/atomic claims, retry limits, expiry, provider attempt history, status transitions, and result payload limits. Initial additive SQL schema/RPCs and Python state model are implemented in PR #3; live database deployment and integration remain.
-- Add SQL migration plus RLS tests. Keep the existing room table and unrelated policies intact. Migration and PostgreSQL smoke test are prepared in PR #3; no live migration has been applied.
+- Design idempotent jobs, leases/atomic claims, retry limits, expiry, provider attempt history, status transitions, and result payload limits. Additive SQL schema/RPCs, Python state model, outbound Supabase REST client, and polling worker are implemented in PR #3; live database deployment and site enqueue integration remain.
+- Add SQL migration plus RLS tests. Keep the existing room table and unrelated policies intact. Migration and PostgreSQL smoke test are prepared in PR #3. CI exposed and fixed a NOT NULL lease/deadline conflict; rerun CI before considering this phase verified. No live migration has been applied.
 - Enforce one active provider plus ordered fallbacks at the database/task coordinator boundary.
 - Ensure agents only process provider jobs they advertise. Current profile labels are not authentication.
 
@@ -81,11 +81,12 @@ Add optional metadata autofill without making GitHub Pages host a backend or bin
 - One participant local, the other GigaChat: **compatible**; separate agents advertise different capabilities and keep their own credentials.
 - Paste a key once: **partially automated**; GigaChat key can be stored in Windows Credential Manager. Ollama/model download requires explicit user confirmation and hardware/disk checks.
 - Provider generation adapters are implemented locally; they remain opt-in and are not started automatically. Queue integration and site UI are still pending.
+- Queue worker now polls via outbound HTTPS and only claims jobs for locally enabled providers; it reads category keys from the shared room data and returns validated drafts. The site still cannot enqueue jobs or configure room policy, so the worker is not ready to start against the live room.
 - Important limitation: current A/B profile switcher is not login/authentication and cannot safely enforce identity-level authorization.
 
 ## Decisions deferred
 
 - Exact default Ollama model and quantization (depends on each PC's RAM/VRAM).
 - GigaChat API plan/scope and possible usage charges/limits.
-- Final queue schema and RLS SQL until the live Supabase schema/policies are inspected.
+- Applying the queue migration to the live Supabase project until its current schema and RLS policies are inspected.
 - Kinopoisk and other metadata source adapters, explicitly after the agent/queue foundation.
