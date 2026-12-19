@@ -50,6 +50,18 @@ The room provider policy is a tested model. A separate SQL migration defines roo
 
 Use `.\.venv\Scripts\kinopolka-agent.exe delete-gigachat-key` to remove the locally stored credential.
 
+## Deploying the room queue
+
+The website and worker cannot use the AI queue until this migration is applied manually:
+
+1. Make sure the existing `public.kinopolka_rooms` table is present and contains `room_id`, `access_token`, and `data`. The normal Kinopolka cloud setup creates this table.
+2. Open the Supabase project → **SQL Editor** → **New query**.
+3. Copy the full contents of `supabase/migrations/202612190001_ai_queue.sql` from this repository and run it.
+4. Return to Kinopolka, open cloud/settings, save the room AI provider policy, and download the local-agent room config.
+5. Put `kinopolka-agent-room.json` in the `local-agent` folder on each PC, run `install.ps1`, then run `doctor` and `run-worker`.
+
+The migration is additive and creates only AI-specific tables/functions/policies. It has not been applied to the user's live project by this change. Review the SQL before running it.
+
 ## Queue worker (requires the queue migration)
 
 After the queue migration has been reviewed and applied, configure the Supabase values in `.env`:
