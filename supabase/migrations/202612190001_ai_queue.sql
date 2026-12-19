@@ -11,6 +11,7 @@ as $$
   select
     p_primary in ('ollama', 'gigachat')
     and coalesce(cardinality(p_fallbacks), 0) <= 5
+    and array_position(coalesce(p_fallbacks, '{}'::text[]), null) is null
     and not (p_primary = any(coalesce(p_fallbacks, '{}'::text[])))
     and coalesce(
       (select bool_and(value in ('ollama', 'gigachat'))
@@ -28,6 +29,7 @@ language sql immutable
 set search_path = pg_catalog
 as $$
   select coalesce(cardinality(p_order), 0) between 1 and 6
+    and array_position(p_order, null) is null
     and p_order[1] in ('ollama', 'gigachat')
     and cardinality(p_order) = (
       select count(distinct value)::integer
