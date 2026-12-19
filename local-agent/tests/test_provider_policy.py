@@ -12,8 +12,9 @@ def test_room_has_exactly_one_primary_and_ordered_fallbacks():
 
 def test_agent_can_claim_only_the_provider_currently_assigned():
     policy = RoomProviderPolicy.create("gigachat", ["ollama"])
-    assert policy.supports("gigachat", {"gigachat"})
+    assert policy.supports("gigachat", {"gigachat", "ollama"})
     assert not policy.supports("ollama", {"gigachat", "ollama"})
+    assert policy.supports("ollama", {"gigachat", "ollama"}, failed_providers={"gigachat"})
 
 
 def test_fallback_is_selected_only_after_primary_failure():
