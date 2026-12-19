@@ -1,6 +1,14 @@
 name: Local agent tests
 
 on:
+  push:
+    branches:
+      - feature/ai-queue-protocol
+    paths:
+      - 'local-agent/**'
+      - 'index.html'
+      - 'supabase/migrations/**'
+      - '.github/workflows/local-agent-tests.yml'
   pull_request:
     paths:
       - 'local-agent/**'
