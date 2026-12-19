@@ -34,6 +34,15 @@ class RoomProviderPolicy:
     def ordered_providers(self) -> tuple[str, ...]:
         return (self.primary, *self.fallbacks)
 
-    def available_order(self, supported_by_agent: set[str] | frozenset[str]) -> tuple[str, ...]:
-        """Filter room order to providers this agent can serve, preserving priority."""
-        return tuple(provider for provider in self.ordered_providers if provider in supported_by_agent)
+    def supports(self, provider: str, agent_providers: set[str] | frozenset[str]) -> bool:
+        """An agent may claim only the exact provider currently assigned by the queue."""
+        return provider in self.ordered_providers and provider in agent_providers
+
+    def next_after_failure(self, failed_provider: str) -> str | None:
+        """Return the next provider only after the current attempt has failed/timed out."""
+        try:
+            index = self.ordered_providers.index(failed_provider)
+        except ValueError as exc:
+            raise RoomPolicyError("Failed provider is not part of this room policy") from exc
+        next_index = index + 1
+        return self.ordered_providers[next_index] if next_index < len(self.ordered_providers) else None
