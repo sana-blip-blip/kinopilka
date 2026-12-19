@@ -31,7 +31,11 @@ if ($LASTEXITCODE -ne 0) { throw "Could not upgrade pip." }
 & $python -m pip install .
 if ($LASTEXITCODE -ne 0) { throw "Could not install Kinopolka local agent." }
 
-& $python -m kinopolka_agent.cli setup
+if (Test-Path ".\\kinopolka-agent-room.json") {
+    & $python -m kinopolka_agent.cli setup --config-file ".\\kinopolka-agent-room.json"
+} else {
+    & $python -m kinopolka_agent.cli setup
+}
 if ($LASTEXITCODE -ne 0) { throw "Agent setup did not complete." }
 
 Write-Host ""
