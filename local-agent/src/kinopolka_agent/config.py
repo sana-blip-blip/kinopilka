@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import json
 import os
 import re
 from dataclasses import dataclass
@@ -58,10 +60,19 @@ class AgentConfig:
             raise ConfigError("KINOPOLKA_ROOM_TOKEN must be 64 hexadecimal characters")
         if agent_id and not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", agent_id):
             raise ConfigError("KINOPOLKA_AGENT_ID must be 8 to 80 letters, digits, '_' or '-'")
-        if supabase_url and not supabase_url.startswith("https://"):
-            raise ConfigError("SUPABASE_URL must use HTTPS")
-        if publishable_key and "service_role" in publishable_key.lower():
-            raise ConfigError("Do not use a Supabase service-role key in the local agent")
+        if supabase_url:
+            parsed = urlparse(supabase_url)
+            host = (parsed.hostname or "").lower()
+            if (
+                parsed.scheme != "https"
+                or not host.endswith(".supabase.co")
+                or not re.fullmatch(r"[a-z0-9-]+\\.supabase\\.co", host)
+                or parsed.username or parsed.password or parsed.port
+                or parsed.path or parsed.query or parsed.fragment
+            ):
+                raise ConfigError("SUPABASE_URL must be an HTTPS Supabase project URL (https://<project>.supabase.co)")
+        if publishable_key and not _is_public_supabase_key(publishable_key):
+            raise ConfigError("Use only a Supabase publishable key or legacy anon JWT; secret/service-role keys are forbidden")
         return cls(profile_id, providers, base_url, model, gigachat_model, supabase_url, publishable_key, room_id, room_token, agent_id)
 
 
@@ -73,3 +84,16 @@ def _validate_local_ollama_url(value: str) -> None:
         raise ConfigError("OLLAMA_BASE_URL must not contain credentials, query, or fragment")
     if parsed.path not in {"", "/"}:
         raise ConfigError("OLLAMA_BASE_URL must be an origin without a path")
+
+def _is_public_supabase_key(value: str) -> bool:
+    if re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]{10,}", value):
+        return True
+    parts = value.split(".")
+    if len(parts) != 3:
+        return False
+    try:
+        payload = parts[1]
+        decoded = base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
+        return json.loads(decoded.decode("utf-8")).get("role") == "anon"
+    except (ValueError, UnicodeDecodeError, TypeError):
+        return False
