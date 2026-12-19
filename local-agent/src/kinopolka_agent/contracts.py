@@ -18,7 +18,11 @@ def validate_public_https_url(value: str | None) -> str | None:
     parsed = urlparse(value.strip())
     if parsed.scheme != "https" or not parsed.hostname:
         raise ContractError("Only absolute HTTPS URLs are accepted")
-    if parsed.username or parsed.password or parsed.port not in {None, 443}:
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ContractError("URL port is invalid") from exc
+    if parsed.username or parsed.password or port not in {None, 443}:
         raise ContractError("URL credentials and non-standard ports are not allowed")
     host = parsed.hostname.rstrip(".").lower()
     if host in {"localhost", "localhost.localdomain"} or host.endswith((".localhost", ".local", ".internal", ".lan")):
