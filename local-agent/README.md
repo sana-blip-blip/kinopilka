@@ -27,21 +27,22 @@ The room provider policy is a tested model. A separate SQL migration defines roo
 
 1. Install Python 3.11 or 3.12.
 2. Download/clone this repository and open PowerShell in `local-agent`.
-3. Run the one-command installer:
+3. In Kinopolka's cloud/settings window, click **Скачать конфигурацию для локального агента**. Place the downloaded `kinopolka-agent-room.json` in this `local-agent` folder. The file contains the room capability token; keep it private.
+4. Run the one-command installer:
 
    ```powershell
    Set-ExecutionPolicy -Scope Process Bypass
    .\install.ps1
    ```
 
-4. The setup wizard asks for room connection values, local providers, and model names. If GigaChat is enabled, its API key is entered through hidden input and saved in Windows Credential Manager. Supabase room token and public key are stored in the local `.env` file, which is git-ignored.
-5. Check providers:
+5. The setup wizard imports the room URL/key/token from that JSON file and asks for local providers, model names, and profile. If GigaChat is enabled, its API key is entered through hidden input and saved in Windows Credential Manager. The room values are stored in the local `.env` file, which is git-ignored.
+6. Check providers:
 
    ```powershell
    .\.venv\Scripts\kinopolka-agent.exe doctor
    ```
 
-6. After the queue SQL migration has been applied to the Supabase project, start the worker:
+7. After the queue SQL migration has been applied to the Supabase project, start the worker:
 
    ```powershell
    .\.venv\Scripts\kinopolka-agent.exe run-worker
