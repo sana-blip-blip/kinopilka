@@ -26,13 +26,17 @@ class SupabaseQueueClient:
         timeout: float = 15.0,
     ) -> None:
         base = project_url.strip().rstrip("/")
-        parsed = urlparse(base)
+        try:
+            parsed = urlparse(base)
+            port = parsed.port
+        except ValueError:
+            raise ValueError("SUPABASE_URL is malformed") from None
         host = (parsed.hostname or "").lower()
         if (
             len(base) > 300
             or parsed.scheme != "https"
             or not re.fullmatch(r"[a-z0-9-]+\.supabase\.co", host)
-            or parsed.username or parsed.password or parsed.port
+            or parsed.username or parsed.password or port
             or parsed.path or parsed.query or parsed.fragment
         ):
             raise ValueError("SUPABASE_URL must be an HTTPS Supabase project URL")
