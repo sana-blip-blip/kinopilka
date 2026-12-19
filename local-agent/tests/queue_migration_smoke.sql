@@ -90,7 +90,7 @@ set provider_deadline_at = now() - interval '1 second'
 where room_id = 'ci-room' and title = 'Solaris';
 set local role anon;
 
-do $
+do $timeout_test$
 declare
   v_job uuid;
   v_claimed integer;
@@ -110,7 +110,7 @@ begin
   ) then
     raise exception 'primary timeout was not recorded before fallback';
   end if;
-end $;
+end $timeout_test$;
 
 -- A wrong room token must not reveal settings.
 select set_config('request.headers', '{"x-kinopolka-room-token":"' || repeat('b', 64) || '"}', true);
