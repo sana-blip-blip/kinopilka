@@ -21,7 +21,7 @@ The Python 3.11+ package includes:
 - Metadata request/draft contracts with strict output fields, size limits, room category allowlist, and public HTTPS URL validation.
 - Shared generation pipeline plus Ollama `/api/chat` JSON mode and GigaChat JSON response adapter.
 
-The room provider policy is currently a tested model only. The site dropdown, cross-device queue routing, automatic fallback execution, and background worker are not implemented yet.
+The room provider policy is a tested model. A separate SQL migration now defines room-wide provider settings, the AI job queue, provider-attempt history, RLS policies, atomic claim leases, timeout handling, and RPCs for completion/failure. The migration is not applied to the live Supabase project. The site dropdown, browser enqueue flow, Supabase HTTP client, and background worker are not implemented yet.
 
 ## Windows quick start (local diagnostics)
 
@@ -50,7 +50,8 @@ Keep `.env` private. It is ignored by Git. Never put GigaChat credentials or Sup
 
 ## Limitations
 
-- No Supabase queue polling, database migration, task CLI, or site UI integration yet.
+- The queue SQL migration is prepared in PR #3 and has an isolated PostgreSQL smoke test; it has not been applied to the live Supabase project.
+- No Supabase HTTP client, queue polling worker, task CLI, or site UI integration yet.
 - The current A/B profile switcher in the website is a display/attribution choice, not authentication.
 - No Kinopoisk or broader metadata-source integration yet; that is intentionally deferred.
 - Generation currently creates a preliminary draft from the supplied title/URL context. It does not yet perform verified external metadata retrieval, so facts/posters may remain blank until source adapters are added.
