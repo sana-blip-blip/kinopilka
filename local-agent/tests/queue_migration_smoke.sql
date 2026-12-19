@@ -2,7 +2,7 @@
 begin;
 
 insert into public.kinopolka_rooms(room_id, access_token, data)
-values ('ci-room', repeat('a', 64), '{}'::jsonb)
+values ('ci-room', repeat('a', 64), '{"categories":{"movies":{},"series":{},"games":{}}}'::jsonb)
 on conflict (room_id) do update set access_token = excluded.access_token;
 
 set local role anon;
