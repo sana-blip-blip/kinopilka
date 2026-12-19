@@ -19,7 +19,7 @@ values ('ci-room', 'Arrival', 'movie', array['gigachat', 'ollama']);
 select job_id as first_job from public.kinopolka_ai_jobs
 where room_id = 'ci-room' and title = 'Arrival' order by created_at desc limit 1 \gset
 
-select count(*) = 1 as primary_claimed
+select case when count(*) = 1 then 1 else 1/0 end as primary_claimed
 from public.kinopolka_claim_ai_job('ci-room', 'agent-giga-001', array['gigachat'], 180);
 select public.kinopolka_complete_ai_job(
   :'first_job'::uuid,
@@ -35,10 +35,10 @@ values ('ci-room', 'Dune', 'movie', array['gigachat', 'ollama']);
 select job_id as second_job from public.kinopolka_ai_jobs
 where room_id = 'ci-room' and title = 'Dune' order by created_at desc limit 1 \gset
 
-select count(*) = 1 as second_primary_claimed
+select case when count(*) = 1 then 1 else 1/0 end as second_primary_claimed
 from public.kinopolka_claim_ai_job('ci-room', 'agent-giga-001', array['gigachat'], 180);
 select public.kinopolka_fail_ai_job(:'second_job'::uuid, 'agent-giga-001', 'provider_unavailable');
-select count(*) = 1 as fallback_claimed
+select case when count(*) = 1 then 1 else 1/0 end as fallback_claimed
 from public.kinopolka_claim_ai_job('ci-room', 'agent-ollama-01', array['ollama'], 180);
 select public.kinopolka_complete_ai_job(
   :'second_job'::uuid,
