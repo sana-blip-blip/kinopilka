@@ -558,7 +558,7 @@
               <option value="ollama">Ollama (локальная модель)</option>
               <option value="gigachat" disabled>GigaChat API (не поддерживается в браузере)</option>
             </select>
-            <span class="block mt-1 font-normal text-stone-500 dark:text-zinc-400">Сейчас доступны два провайдера, поэтому можно выбрать один резервный. При добавлении новых провайдеров список расширится; порядок задаётся списком.</span>
+            <span class="block mt-1 font-normal text-stone-500 dark:text-zinc-400">В браузерном режиме доступна только Ollama. Резервные API-провайдеры пока не подключены.</span>
           </label>
           <button type="button" id="btnSaveAiPolicy" class="px-3 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold">Сохранить настройки комнаты</button>
           <div class="border-t border-violet-200/80 dark:border-violet-900/50 pt-3 space-y-2">
@@ -2741,6 +2741,7 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
       ollamaLocalConfig.baseUrl = normalizeOllamaBaseUrl(document.getElementById('ollamaBaseUrl').value || ollamaLocalConfig.baseUrl);
       document.getElementById('ollamaBaseUrl').value = ollamaLocalConfig.baseUrl;
       saveOllamaLocalConfig();
+      ollamaBrowserState.connected = false;
       setOllamaBrowserStatus('Проверяю локальную Ollama и список моделей…', 'info');
       const payload = await requestOllamaJson('/api/tags', { headers: { Accept: 'application/json' } }, 10000);
       const models = payload && Array.isArray(payload.models) ? payload.models : [];
@@ -2920,16 +2921,18 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
     async function startBrowserOllamaWorker(restoring = false) {
       if (ollamaBrowserState.running) return;
       if (!cloudConfig.enabled) throw new Error('Сначала подключи облачную комнату в настройках.');
+      ollamaLocalConfig.baseUrl = normalizeOllamaBaseUrl(document.getElementById('ollamaBaseUrl').value || ollamaLocalConfig.baseUrl);
+      document.getElementById('ollamaBaseUrl').value = ollamaLocalConfig.baseUrl;
+      // Start the loopback request directly from the user's click so browser
+      // Local Network Access permission prompts can be shown correctly.
+      const available = await refreshOllamaModels(false);
+      if (!available || !ollamaLocalConfig.model) throw new Error('Сначала установи и выбери модель Ollama.');
       const policies = await aiQueueRequest('kinopolka_ai_room_settings?room_id=eq.' + encodeURIComponent(cloudConfig.room) + '&select=primary_provider,fallback_providers');
       const roomPolicy = Array.isArray(policies) ? policies[0] : null;
       if (!roomPolicy || roomPolicy.primary_provider !== 'ollama'
           || (Array.isArray(roomPolicy.fallback_providers) && roomPolicy.fallback_providers.length)) {
         throw new Error('Сначала сохрани настройки комнаты: Ollama должна быть единственным провайдером. Открой настройки AI, выбери Ollama основной, очисти резервные варианты и нажми «Сохранить настройки комнаты».');
       }
-      ollamaLocalConfig.baseUrl = normalizeOllamaBaseUrl(document.getElementById('ollamaBaseUrl').value || ollamaLocalConfig.baseUrl);
-      document.getElementById('ollamaBaseUrl').value = ollamaLocalConfig.baseUrl;
-      const available = await refreshOllamaModels(false);
-      if (!available || !ollamaLocalConfig.model) throw new Error('Сначала установи и выбери модель Ollama.');
       ollamaLocalConfig.workerEnabled = true;
       saveOllamaLocalConfig();
       ollamaBrowserState.running = true;
@@ -3588,7 +3591,9 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
       startCloudPolling();
       cloudSyncNow(false);
       if (ollamaLocalConfig.workerEnabled) {
-        startBrowserOllamaWorker(true).catch(err => setOllamaBrowserStatus(err.message || 'Не удалось восстановить браузерный исполнитель.', 'error'));
+        ollamaLocalConfig.workerEnabled = false;
+        saveOllamaLocalConfig();
+        setOllamaBrowserStatus('Настройки сохранены. После перезагрузки нажми «Проверить и найти модели», затем запусти обработку кнопкой.', 'info');
       }
     }
     updateOllamaBrowserUI();
