@@ -6,14 +6,10 @@ on:
       - 'local-agent/**'
       - 'supabase/migrations/**'
       - '.github/workflows/local-agent-tests.yml'
-  push:
-    branches:
-      - feature/independent-ai-agent
-      - feature/ai-queue-protocol
-    paths:
-      - 'local-agent/**'
-      - 'supabase/migrations/**'
-      - '.github/workflows/local-agent-tests.yml'
+
+concurrency:
+  group: local-agent-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
