@@ -1,3 +1,7 @@
+# Architecture notice
+
+> Superseded for normal use: the website now processes Ollama jobs directly in the browser. The Python agent described below is legacy-only and is not required by users. See [the browser Ollama setup guide](../docs/ollama-browser-setup.md).
+
 # Kinopolka: independent autofill agent — implementation plan
 
 ## Goal
