@@ -77,7 +77,7 @@ assert.ok(helperStart >= 0 && helperEnd > helperStart, 'enrichment merge helper 
 const helperSource = html.slice(helperStart, helperEnd);
 const sandbox = {
   cleanText: (value, limit) => String(value || '').trim().slice(0, limit),
-  safePoster: value => /^https:\\/\\//.test(String(value)) ? String(value) : '',
+  safePoster: value => String(value).startsWith('https://') ? String(value) : '',
 };
 runInNewContext(helperSource + '\\nthis.mergeAiEnrichmentIntoItem = mergeAiEnrichmentIntoItem;', sandbox);
 
