@@ -4205,16 +4205,22 @@ begin
 
     async function checkCloudChanges() {
       if (!cloudConfig.enabled || cloudBusy || !cloudConfig.url || !cloudConfig.room) return;
+      const probeContext = {
+        epoch: cloudConfigEpoch,
+        url: cloudConfig.url,
+        room: cloudConfig.room,
+        roomToken: cloudConfig.roomToken,
+      };
       try {
-        const response = await fetch(`${cloudConfig.url}/rest/v1/rpc/kinopolka_room_head`, {
+        const response = await fetch(`${probeContext.url}/rest/v1/rpc/kinopolka_room_head`, {
           method: 'POST',
           headers: sbHeaders({ 'Accept': 'application/json' }),
-          body: JSON.stringify({ p_room_id: cloudConfig.room }),
+          body: JSON.stringify({ p_room_id: probeContext.room }),
         });
         // Older Supabase projects may not have migration 010 yet. Keep the
         // previous behavior until the lightweight probe is installed.
         if (response.status === 404) {
-          cloudSyncNow(false);
+          if (isCurrentCloudContext(probeContext)) cloudSyncNow(false);
           return;
         }
         if (!response.ok) {
@@ -4222,6 +4228,7 @@ begin
           throw new Error(`Проверка изменений HTTP ${response.status}: ${detail.slice(0, 180)}`);
         }
         const head = await response.json();
+        if (!isCurrentCloudContext(probeContext)) return;
         const serverTimestamp = String(head && head.updated_at ? head.updated_at : '');
         if (!Number.isFinite(Date.parse(serverTimestamp))) {
           throw new Error('Supabase вернул некорректную метку обновления комнаты.');
@@ -4232,6 +4239,7 @@ begin
           cloudSyncNow(false);
         }
       } catch (err) {
+        if (!isCurrentCloudContext(probeContext)) return;
         cloudStatus = {
           state: 'error',
           message: `Ошибка проверки облака: ${err && err.message ? err.message : 'неизвестная ошибка'}`,
