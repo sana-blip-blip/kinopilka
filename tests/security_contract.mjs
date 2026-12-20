@@ -50,4 +50,12 @@ const headMigration = readFileSync(
 assert.match(headMigration, /security definer[\s\S]*?set search_path = pg_catalog, public/);
 assert.match(headMigration, /grant execute on function public\.kinopolka_room_head\(text\) to anon/);
 
+const leaseMigration = readFileSync(
+  new URL('../supabase/migrations/202612200011_harden_ai_worker_leases.sql', import.meta.url),
+  'utf8'
+).toLowerCase();
+assert.match(leaseMigration, /p_agent_id is null or p_agent_id is distinct from/);
+assert.match(leaseMigration, /p_lease_seconds is null/);
+assert.match(leaseMigration, /lease_owner is distinct from p_agent_id/);
+
 console.log('Supabase room access contract: passed');
