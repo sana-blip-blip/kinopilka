@@ -15,18 +15,18 @@ try {
   for (let index = 0; index < scripts.length; index += 1) {
     const [, attributes, body] = scripts[index];
     if (/\btype\s*=\s*["']application\/(?:json|ld\+json)["']/i.test(attributes)) continue;
-    const path = join(directory, \`inline-\${index + 1}.js\`);
+    const path = join(directory, 'inline-' + (index + 1) + '.js');
     writeFileSync(path, body, 'utf8');
     const result = spawnSync('node', ['--check', path], { encoding: 'utf8' });
     if (result.status !== 0) {
-      process.stderr.write(\`Syntax error in inline script #\${index + 1}\n\`);
+      process.stderr.write('Syntax error in inline script #' + (index + 1) + '\n');
       process.stderr.write(result.stderr || result.stdout);
       process.exitCode = result.status || 1;
       break;
     }
     checked += 1;
   }
-  if (!process.exitCode) console.log(\`JavaScript syntax: passed (\${checked} inline blocks checked)\`);
+  if (!process.exitCode) console.log('JavaScript syntax: passed (' + checked + ' inline blocks checked)');
 } finally {
   rmSync(directory, { recursive: true, force: true });
 }
