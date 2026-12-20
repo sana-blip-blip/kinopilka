@@ -913,7 +913,7 @@
         darkMode: false,
         categories: cloneDefaultCategories(),
         categoriesUpdatedAt: 0,
-        items: getSeedItems(),
+        items: [],
         deletedIds: {},
       };
     }
@@ -3661,6 +3661,12 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
 
     // Initial render
     applyInviteHash();
+    // A room is the only source of shared library data. Never expose a local/demo
+    // collection on an unconfigured browser (for example, a private/incognito tab).
+    if (!cloudConfig.enabled) {
+      state.items = [];
+      state.deletedIds = {};
+    }
     renderAll();
     updateCloudUI();
     if (cloudConfig.enabled) {
