@@ -3105,20 +3105,24 @@ begin
       try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
     }
 
+    function cloudRoomStoreId(room = cloudConfig.room, url = cloudConfig.url) {
+      return String(url || '') + '|' + String(room || '');
+    }
+
     function getCloudRevision() {
-      const value = cloudRevisionByRoom[cloudConfig.room];
+      const value = cloudRevisionByRoom[cloudRoomStoreId()];
       return Number.isSafeInteger(Number(value)) && Number(value) >= 0 ? Number(value) : null;
     }
 
     function setCloudRevision(value) {
       const revision = Number(value);
       if (!Number.isSafeInteger(revision) || revision < 0) throw new Error('Supabase вернул некорректную revision.');
-      cloudRevisionByRoom[cloudConfig.room] = revision;
+      cloudRevisionByRoom[cloudRoomStoreId()] = revision;
       persistRoomStore(CLOUD_REVISION_KEY, cloudRevisionByRoom);
     }
 
     function buildCloudDeltaPayload() {
-      const roomAck = cloudSyncAckByRoom[cloudConfig.room] || {};
+      const roomAck = cloudSyncAckByRoom[cloudRoomStoreId()] || {};
       const items = buildCloudSnapshotItems();
       const payload = { items };
       const profileTimes = state.profilesFieldUpdatedAt || { A: 0, B: 0 };
@@ -3146,7 +3150,7 @@ begin
     }
 
     function acknowledgeCloudDeltaPayload(payload) {
-      const roomAck = cloudSyncAckByRoom[cloudConfig.room] || {};
+      const roomAck = cloudSyncAckByRoom[cloudRoomStoreId()] || {};
       const itemAck = cloudPosterAck[cloudConfig.room] || {};
       for (const item of Array.isArray(payload.items) ? payload.items : []) {
         if (!item || typeof item.id !== 'string') continue;
@@ -3170,7 +3174,7 @@ begin
       }
       if (Object.prototype.hasOwnProperty.call(payload, 'deletedIds')) roomAck.deletedIds = payload.deletedIds;
       if (Object.prototype.hasOwnProperty.call(payload, 'deletedCategories')) roomAck.deletedCategories = payload.deletedCategories;
-      cloudSyncAckByRoom[cloudConfig.room] = roomAck;
+      cloudSyncAckByRoom[cloudRoomStoreId()] = roomAck;
       persistRoomStore(CLOUD_SYNC_ACK_KEY, cloudSyncAckByRoom);
     }
 
@@ -3224,7 +3228,7 @@ begin
         cloudPosterAck[cloudConfig.room] = itemAck;
         try { localStorage.setItem(CLOUD_POSTER_ACK_KEY, JSON.stringify(cloudPosterAck)); } catch {}
 
-        const roomAck = cloudSyncAckByRoom[cloudConfig.room] || {};
+        const roomAck = cloudSyncAckByRoom[cloudRoomStoreId()] || {};
         if (entry && entry.changes && entry.changes.profilesFieldUpdatedAt) {
           roomAck.profilesFieldUpdatedAt = {
             ...(roomAck.profilesFieldUpdatedAt || {}),
@@ -3240,7 +3244,7 @@ begin
         if (entry && entry.changes && Object.prototype.hasOwnProperty.call(entry.changes, 'deletedCategories')) {
           roomAck.deletedCategories = entry.changes.deletedCategories;
         }
-        cloudSyncAckByRoom[cloudConfig.room] = roomAck;
+        cloudSyncAckByRoom[cloudRoomStoreId()] = roomAck;
         persistRoomStore(CLOUD_SYNC_ACK_KEY, cloudSyncAckByRoom);
       }
     }
@@ -3753,6 +3757,7 @@ begin
         const decodedToken = String(decoded && decoded.roomToken || '');
         if (decodedUrl && isAllowedSupabaseKey(decodedKey) && /^[a-z0-9_-]{2,64}$/i.test(decodedRoom) && isValidRoomToken(decodedToken)) {
           clearRoomState();
+          cloudDeltaMode = 'unknown';
           cloudConfig = { url: decodedUrl, key: decodedKey, room: decodedRoom, roomToken: decodedToken, enabled: true, allowCreate: false };
           document.getElementById('sbUrl').value = decodedUrl;
           document.getElementById('sbKey').value = decodedKey;
@@ -4435,7 +4440,7 @@ begin
           if (changed) renderAll();
           acknowledgeCloudPosters(initial.data.items);
           setCloudRevision(initial.revision);
-          cloudSyncAckByRoom[syncContext.room] = {
+          cloudSyncAckByRoom[cloudRoomStoreId(syncContext.room, syncContext.url)] = {
             profilesFieldUpdatedAt: initial.data.profilesFieldUpdatedAt || {},
             categoriesUpdatedAt: Number(initial.data.categoriesUpdatedAt) || 0,
             deletedIds: initial.data.deletedIds || {},
@@ -4450,12 +4455,12 @@ begin
           cursor = getCloudRevision();
         }
         if (cursor !== null && pushLocal) {
-          let pending = cloudPendingByRoom[syncContext.room];
+          let pending = cloudPendingByRoom[cloudRoomStoreId(syncContext.room, syncContext.url)];
           if (!pending) {
             const built = buildCloudDeltaPayload();
             if (built.hasChanges) {
               pending = { id: makeCloudChangeId(), payload: built.payload };
-              cloudPendingByRoom[syncContext.room] = pending;
+              cloudPendingByRoom[cloudRoomStoreId(syncContext.room, syncContext.url)] = pending;
               persistRoomStore(CLOUD_PENDING_KEY, cloudPendingByRoom);
             }
           }
@@ -4474,7 +4479,7 @@ begin
             const pushResult = await pushResponse.json();
             if (!isCurrentCloudContext(syncContext)) return;
             acknowledgeCloudDeltaPayload(pending.payload);
-            delete cloudPendingByRoom[syncContext.room];
+            delete cloudPendingByRoom[cloudRoomStoreId(syncContext.room, syncContext.url)];
             persistRoomStore(CLOUD_PENDING_KEY, cloudPendingByRoom);
             if (Number.isSafeInteger(Number(pushResult.revision))) lastRemoteUpdatedAt = String(pushResult.updated_at || lastRemoteUpdatedAt);
           }
@@ -4644,6 +4649,7 @@ begin
       clearRoomState();
       cloudConfigEpoch += 1;
       cloudSyncPending = false;
+      cloudDeltaMode = 'unknown';
       cloudConfig = { url, key, room, roomToken, enabled: true, allowCreate: true };
       lastRemoteUpdatedAt = '';
       document.getElementById('sbRoom').value = room;
