@@ -3,32 +3,41 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-assert.match(html, /items: buildCloudSnapshotItems\(\)/, 'cloud sync must build poster-aware snapshots');
+assert.match(html, /items: buildCloudSnapshotItems\(\)/, 'cloud sync must build delta item payloads');
 assert.match(html, /function isCurrentCloudContext\(context\)/, 'sync responses must be scoped to the active room');
 assert.match(html, /if \(!isCurrentCloudContext\(syncContext\)\) return;/, 'stale sync responses must not merge into a different room');
 assert.match(html, /cloudConfigEpoch \+= 1;/, 'room changes must invalidate in-flight requests');
 
-const start = html.indexOf('function posterFieldTimestamp(item)');
+const start = html.indexOf('function itemFieldTimestamp(item, field)');
 const end = html.indexOf('\n    let cloudPollTimer', start);
-assert.ok(start >= 0 && end > start, 'poster acknowledgement helpers must exist');
+assert.ok(start >= 0 && end > start, 'field acknowledgement helpers must exist');
 
 const sandbox = {
-  CLOUD_POSTER_ACK_KEY: 'test-poster-ack',
+  ITEM_SYNC_FIELDS: ['title', 'status', 'ratingA', 'ratingB', 'poster', 'note'],
+  CLOUD_POSTER_ACK_KEY: 'test-field-ack',
   cloudConfig: { room: 'room-a' },
-  cloudPosterAck: { 'room-a': { existing: 10 } },
+  cloudPosterAck: {
+    'room-a': {
+      legacy: 10,
+      existing: { title: 10, status: 10, ratingA: 10, ratingB: 10, poster: 10, note: 10 },
+    },
+  },
   state: {
     items: [
       {
-        id: 'existing',
-        poster: 'data:image/png;base64,OLD',
-        updatedAt: 10,
-        _fieldUpdatedAt: { poster: 10 },
+        id: 'legacy', title: 'Legacy', status: 'planned', ratingA: null, ratingB: null,
+        poster: 'data:image/png;base64,OLD', note: '', updatedAt: 10,
+        _fieldUpdatedAt: { title: 10, status: 10, ratingA: 10, ratingB: 10, poster: 10, note: 10 },
       },
       {
-        id: 'changed',
-        poster: 'data:image/png;base64,NEW',
-        updatedAt: 11,
-        _fieldUpdatedAt: { poster: 11 },
+        id: 'existing', title: 'Existing', status: 'planned', ratingA: 8, ratingB: null,
+        poster: 'data:image/png;base64,UNCHANGED', note: '', updatedAt: 11,
+        _fieldUpdatedAt: { title: 10, status: 10, ratingA: 12, ratingB: 10, poster: 10, note: 10 },
+      },
+      {
+        id: 'new', title: 'New card', status: 'planned', ratingA: null, ratingB: null,
+        poster: 'data:image/png;base64,NEW', note: '', updatedAt: 20,
+        _fieldUpdatedAt: { title: 20, status: 20, ratingA: 20, ratingB: 20, poster: 20, note: 20 },
       },
     ],
   },
@@ -44,19 +53,39 @@ runInNewContext(
   sandbox,
 );
 
-const snapshotItems = sandbox.buildCloudSnapshotItems();
-assert.equal(Object.hasOwn(snapshotItems[0], 'poster'), false, 'acknowledged poster must be omitted');
-assert.equal(snapshotItems[1].poster, 'data:image/png;base64,NEW', 'changed poster must be included');
-assert.equal(sandbox.state.items[0].poster, 'data:image/png;base64,OLD', 'snapshot building must not mutate local state');
+const delta = sandbox.buildCloudSnapshotItems();
+assert.equal(delta.length, 2, 'unchanged legacy item must be omitted while changed and new items remain');
+const legacy = delta.find(item => item.id === 'legacy');
+assert.ok(legacy, 'legacy item must still send non-poster fields because old ack covered only poster');
+assert.equal(Object.hasOwn(legacy, 'poster'), false, 'legacy acknowledged poster must not be resent');
+const existing = delta.find(item => item.id === 'existing');
+assert.deepEqual(Object.keys(existing).sort(), ['_fieldUpdatedAt', 'id', 'ratingA', 'updatedAt'].sort(),
+  'only the changed rating field and synchronization metadata should be sent');
+assert.equal(existing.ratingA, 8);
+assert.equal(Object.hasOwn(existing, 'poster'), false, 'unchanged Base64 poster must be omitted');
+const newItem = delta.find(item => item.id === 'new');
+assert.equal(newItem.title, 'New card', 'new cards must send their content');
+assert.equal(newItem.poster, 'data:image/png;base64,NEW', 'new cards must send their poster');
 
 sandbox.acknowledgeCloudPosters([
-  { id: 'existing', updatedAt: 12, _fieldUpdatedAt: { poster: 12 }, poster: 'https://example.com/poster.jpg' },
+  {
+    id: 'existing', updatedAt: 12,
+    _fieldUpdatedAt: { title: 10, status: 10, ratingA: 12, ratingB: 10, poster: 10, note: 10 },
+  },
 ]);
-assert.equal(sandbox.cloudPosterAck['room-a'].existing, 12, 'server poster timestamp must be acknowledged');
-assert.ok(sandbox.localStorage.value, 'poster acknowledgement must persist locally');
+assert.equal(sandbox.cloudPosterAck['room-a'].existing.ratingA, 12, 'server field timestamps must be acknowledged');
+assert.ok(sandbox.localStorage.value, 'field acknowledgement must persist locally');
+
+sandbox.cloudPosterAck['room-a'].legacy = {
+  title: 10, status: 10, ratingA: 10, ratingB: 10, poster: 10, note: 10,
+};
+sandbox.cloudPosterAck['room-a'].new = {
+  title: 20, status: 20, ratingA: 20, ratingB: 20, poster: 20, note: 20,
+};
+assert.equal(sandbox.buildCloudSnapshotItems().length, 0, 'fully acknowledged room items must be omitted');
 
 const contextStart = html.indexOf('function isCurrentCloudContext(context)');
-const contextEnd = html.indexOf('\n    function posterFieldTimestamp', contextStart);
+const contextEnd = html.indexOf('\n    function itemFieldTimestamp', contextStart);
 assert.ok(contextStart >= 0 && contextEnd > contextStart, 'active room context guard must exist');
 const contextSandbox = {
   cloudConfig: { enabled: true, url: 'https://project.supabase.co', room: 'room-a', roomToken: 'token-a' },
@@ -79,4 +108,4 @@ contextSandbox.cloudConfigEpoch = 4;
 contextSandbox.cloudConfig.enabled = false;
 assert.equal(contextSandbox.isCurrentCloudContext(activeContext), false, 'disconnected room responses must be ignored');
 
-console.log('Cloud poster acknowledgement and room context contract: passed');
+console.log('Cloud field-delta acknowledgement and room context contract: passed');
