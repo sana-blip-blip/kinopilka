@@ -3096,22 +3096,39 @@ begin
       );
     }
 
-    function posterFieldTimestamp(item) {
-      const fieldTime = Number(item && item._fieldUpdatedAt && item._fieldUpdatedAt.poster);
+    function itemFieldTimestamp(item, field) {
+      const fieldTime = Number(item && item._fieldUpdatedAt && item._fieldUpdatedAt[field]);
       if (Number.isFinite(fieldTime) && fieldTime >= 0) return fieldTime;
       const itemTime = Number(item && item.updatedAt);
       return Number.isFinite(itemTime) && itemTime >= 0 ? itemTime : 0;
     }
 
     function buildCloudSnapshotItems() {
-      const roomAck = cloudPosterAck[cloudConfig.room] && typeof cloudPosterAck[cloudConfig.room] === 'object'
+      const storedAck = cloudPosterAck[cloudConfig.room] && typeof cloudPosterAck[cloudConfig.room] === 'object'
         ? cloudPosterAck[cloudConfig.room] : {};
-      return state.items.map(item => {
-        const copy = { ...item };
-        const acknowledgedAt = Object.prototype.hasOwnProperty.call(roomAck, item.id)
-          ? (Number(roomAck[item.id]) || 0) : 0;
-        if (posterFieldTimestamp(item) <= acknowledgedAt) delete copy.poster;
-        return copy;
+      return state.items.flatMap(item => {
+        const rawAck = storedAck[item.id];
+        // Migrate the previous poster-only numeric acknowledgement without
+        // treating it as proof that the other fields reached the server.
+        const ack = rawAck && typeof rawAck === 'object' && !Array.isArray(rawAck)
+          ? rawAck
+          : { poster: Number(rawAck) || 0 };
+        const copy = { id: item.id, updatedAt: Number(item.updatedAt) || 0 };
+        const fieldTimes = {};
+        let hasChanges = false;
+        for (const field of ITEM_SYNC_FIELDS) {
+          const timestamp = itemFieldTimestamp(item, field);
+          fieldTimes[field] = timestamp;
+          const acknowledgedAt = Number(ack[field]) || 0;
+          if (timestamp > acknowledgedAt || !Object.prototype.hasOwnProperty.call(ack, field)) {
+            if (Object.prototype.hasOwnProperty.call(item, field)) copy[field] = item[field];
+            hasChanges = true;
+          }
+        }
+        // Keep the complete timestamp map: the SQL merge uses it to compare
+        // each included field independently and preserve omitted server fields.
+        copy._fieldUpdatedAt = fieldTimes;
+        return hasChanges ? [copy] : [];
       });
     }
 
@@ -3119,7 +3136,9 @@ begin
       const roomAck = Object.create(null);
       for (const item of Array.isArray(remoteItems) ? remoteItems : []) {
         if (!item || typeof item.id !== 'string' || !/^[a-z0-9_-]{1,100}$/i.test(item.id)) continue;
-        roomAck[item.id] = posterFieldTimestamp(item);
+        const fieldTimes = {};
+        for (const field of ITEM_SYNC_FIELDS) fieldTimes[field] = itemFieldTimestamp(item, field);
+        roomAck[item.id] = fieldTimes;
       }
       cloudPosterAck[cloudConfig.room] = roomAck;
       try { localStorage.setItem(CLOUD_POSTER_ACK_KEY, JSON.stringify(cloudPosterAck)); } catch {}
