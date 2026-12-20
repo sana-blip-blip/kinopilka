@@ -75,6 +75,7 @@ CI не подключается к пользовательскому Supabase 
 ├── index.html
 ├── docs/
 │   ├── atomic-room-sync.md
+│   ├── sync-protocol-v2.md
 │   └── ollama-browser-setup.md
 ├── supabase/
 │   └── migrations/
