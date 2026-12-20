@@ -32,7 +32,7 @@ const patchSandbox = {
   },
 };
 runInNewContext(
-  html.slice(patchStart, patchEnd) + '\\nthis.expandCloudJournalPayload = expandCloudJournalPayload;',
+  html.slice(patchStart, patchEnd) + '\nthis.expandCloudJournalPayload = expandCloudJournalPayload;',
   patchSandbox,
 );
 const expandedPatch = patchSandbox.expandCloudJournalPayload({
