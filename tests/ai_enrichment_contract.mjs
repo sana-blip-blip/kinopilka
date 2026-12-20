@@ -20,6 +20,26 @@ assert.match(
 );
 assert.match(
   html,
+  /target_item_id:\s*typeof job\.target_item_id === 'string'/,
+  'metadata prompt must serialize the target item ID'
+);
+assert.match(
+  html,
+  /category: item\.category/,
+  'existing card category must be passed to the model'
+);
+assert.match(
+  html,
+  /poster_type:\s*!item\.poster \? 'missing'/,
+  'existing poster metadata must be passed without copying embedded image bytes'
+);
+assert.match(
+  html,
+  /state\.items\.unshift\(candidate\)/,
+  'create mode must still create a new library item'
+);
+assert.match(
+  html,
   /poster_present:\s*Boolean\(item\.poster\)/,
   'enrichment request must include poster presence'
 );
