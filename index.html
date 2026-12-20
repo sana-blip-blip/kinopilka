@@ -3494,7 +3494,7 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
       const byId = new Map();
       for (const it of state.items) {
         if (!it || !it.id) continue;
-        if (mergedDeleted[it.id] && mergedDeleted[it.id] >= (it.updatedAt || 0)) {
+        if (mergedDeleted[it.id]) {
           changed = true;
           continue;
         }
@@ -3504,7 +3504,7 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
       for (const rawItem of remote.items.slice(0, 5000)) {
         const inc = sanitizeItem(rawItem, mergedCategories);
         if (!inc) continue;
-        if (mergedDeleted[inc.id] && mergedDeleted[inc.id] >= (inc.updatedAt || 0)) {
+        if (mergedDeleted[inc.id]) {
           continue;
         }
         const cur = byId.get(inc.id);
