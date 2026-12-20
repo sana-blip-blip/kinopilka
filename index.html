@@ -3205,6 +3205,43 @@ begin
         );
         if (missingPartial) throw new Error('В журнале найдено частичное изменение неизвестной карточки; требуется полная повторная загрузка комнаты.');
         mergeRemoteData(payload);
+
+        // Journal entries are authoritative acknowledgements for the exact
+        // timestamps they carry. Do not acknowledge a newer local edit that
+        // may have happened while the pull request was in flight.
+        const itemAck = cloudPosterAck[cloudConfig.room] || {};
+        for (const rawItem of Array.isArray(entry && entry.changes && entry.changes.items) ? entry.changes.items : []) {
+          if (!rawItem || typeof rawItem.id !== 'string') continue;
+          const currentAck = itemAck[rawItem.id] && typeof itemAck[rawItem.id] === 'object'
+            ? { ...itemAck[rawItem.id] } : {};
+          for (const field of ITEM_SYNC_FIELDS) {
+            if (Object.prototype.hasOwnProperty.call(rawItem, field)) {
+              currentAck[field] = itemFieldTimestamp(rawItem, field);
+            }
+          }
+          itemAck[rawItem.id] = currentAck;
+        }
+        cloudPosterAck[cloudConfig.room] = itemAck;
+        try { localStorage.setItem(CLOUD_POSTER_ACK_KEY, JSON.stringify(cloudPosterAck)); } catch {}
+
+        const roomAck = cloudSyncAckByRoom[cloudConfig.room] || {};
+        if (entry && entry.changes && entry.changes.profilesFieldUpdatedAt) {
+          roomAck.profilesFieldUpdatedAt = {
+            ...(roomAck.profilesFieldUpdatedAt || {}),
+            ...entry.changes.profilesFieldUpdatedAt,
+          };
+        }
+        if (entry && entry.changes && Object.prototype.hasOwnProperty.call(entry.changes, 'categories')) {
+          roomAck.categoriesUpdatedAt = Number(entry.changes.categoriesUpdatedAt) || 0;
+        }
+        if (entry && entry.changes && Object.prototype.hasOwnProperty.call(entry.changes, 'deletedIds')) {
+          roomAck.deletedIds = entry.changes.deletedIds;
+        }
+        if (entry && entry.changes && Object.prototype.hasOwnProperty.call(entry.changes, 'deletedCategories')) {
+          roomAck.deletedCategories = entry.changes.deletedCategories;
+        }
+        cloudSyncAckByRoom[cloudConfig.room] = roomAck;
+        persistRoomStore(CLOUD_SYNC_ACK_KEY, cloudSyncAckByRoom);
       }
     }
 
