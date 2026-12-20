@@ -2677,9 +2677,10 @@ alter table public.kinopolka_rooms add column if not exists access_token text;
 
 revoke all on table public.kinopolka_rooms from public, anon, authenticated;
 grant usage on schema public to anon;
-grant select, insert, update on table public.kinopolka_rooms to anon;
+grant select on table public.kinopolka_rooms to anon;
 alter table public.kinopolka_rooms enable row level security;
 
+-- The browser reads the room directly but writes only through the atomic RPC migration.
 -- Remove only Kinopolka policies, preserving unrelated policies.
 drop policy if exists "kinopolka_room_token_read" on public.kinopolka_rooms;
 drop policy if exists "kinopolka_room_token_insert" on public.kinopolka_rooms;
@@ -2687,16 +2688,7 @@ drop policy if exists "kinopolka_room_token_update" on public.kinopolka_rooms;
 
 create policy "kinopolka_room_token_read" on public.kinopolka_rooms
   for select to anon
-  using (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), '') and length(access_token) = 64);
-
-create policy "kinopolka_room_token_insert" on public.kinopolka_rooms
-  for insert to anon
-  with check (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), '') and length(access_token) = 64);
-
-create policy "kinopolka_room_token_update" on public.kinopolka_rooms
-  for update to anon
-  using (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), ''))
-  with check (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), '') and length(access_token) = 64);`;
+  using (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), '') and length(access_token) = 64);`;
 
     let cloudConfig = loadCloudConfig();
     function clearRoomState() {
