@@ -21,6 +21,11 @@ assert.doesNotMatch(
   /create\s+policy\s+"kinopolka_room_token_read"/,
   'copyable setup SQL must not recreate the obsolete direct read policy'
 );
+assert.match(
+  setupSql,
+  /create or replace function public\.kinopolka_room_head\(\)/,
+  'copyable setup SQL must include the lightweight token-validated room probe'
+);
 
 const migration = readFileSync(
   new URL('../supabase/migrations/202612200009_revoke_room_table_select.sql', import.meta.url),
@@ -35,5 +40,12 @@ const syncMigration = readFileSync(
 ).toLowerCase();
 assert.match(syncMigration, /security definer[\s\S]*?set search_path = pg_catalog, public/);
 assert.match(syncMigration, /grant execute on function public\.kinopolka_sync_room\(text, jsonb, boolean\) to anon/);
+
+const headMigration = readFileSync(
+  new URL('../supabase/migrations/202612200010_room_head_probe.sql', import.meta.url),
+  'utf8'
+).toLowerCase();
+assert.match(headMigration, /security definer[\s\S]*?set search_path = pg_catalog, public/);
+assert.match(headMigration, /grant execute on function public\.kinopolka_room_head\(text\) to anon/);
 
 console.log('Supabase room access contract: passed');
