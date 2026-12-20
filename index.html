@@ -3527,8 +3527,10 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
         const remoteFields = remote.profilesFieldUpdatedAt && typeof remote.profilesFieldUpdatedAt === 'object'
           ? remote.profilesFieldUpdatedAt : {};
         for (const profile of ['A', 'B']) {
-          const localTs = Number(state.profilesFieldUpdatedAt[profile]) || Number(state.profilesUpdatedAt) || 0;
-          const remoteTs = Number(remoteFields[profile]) || Number(remote.profilesUpdatedAt) || 0;
+          const localRawTs = state.profilesFieldUpdatedAt[profile];
+          const remoteRawTs = remoteFields[profile];
+          const localTs = localRawTs !== undefined ? (Number(localRawTs) || 0) : (Number(state.profilesUpdatedAt) || 0);
+          const remoteTs = remoteRawTs !== undefined ? (Number(remoteRawTs) || 0) : (Number(remote.profilesUpdatedAt) || 0);
           if (remoteTs >= localTs && remoteTs > 0) {
             const nextProfile = sanitizeProfile(
               remote.profiles[profile],
@@ -3756,12 +3758,6 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
         cloudPollTimer = null;
       }
     }
-
-    // Track profile edit timestamp
-    document.getElementById('btnSaveProfiles').addEventListener('click', () => {
-      state.profilesUpdatedAt = Date.now();
-      saveState();
-    });
 
     document.getElementById('btnCopySql').addEventListener('click', () => {
       copyTextFallback(SUPABASE_SQL).then(() => {
