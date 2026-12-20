@@ -903,6 +903,11 @@
       ];
     }
 
+    const ITEM_SYNC_FIELDS = [
+      'title', 'category', 'status', 'duration', 'epCurrent', 'epTotal',
+      'ratingA', 'ratingB', 'commentA', 'commentB', 'poster', 'description', 'note',
+    ];
+
     function defaultState() {
       return {
         profiles: {
@@ -1035,11 +1040,6 @@
       }
       return result;
     }
-
-    const ITEM_SYNC_FIELDS = [
-      'title', 'category', 'status', 'duration', 'epCurrent', 'epTotal',
-      'ratingA', 'ratingB', 'commentA', 'commentB', 'poster', 'description', 'note',
-    ];
 
     function sanitizeItem(value, categories) {
       if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
