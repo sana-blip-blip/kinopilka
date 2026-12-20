@@ -8,6 +8,29 @@ on conflict (room_id) do update set access_token = excluded.access_token;
 set local role anon;
 select set_config('request.headers', '{"x-kinopolka-room-token":"' || repeat('a', 64) || '"}', true);
 
+-- Direct table reads must be denied, while the token-checked SECURITY DEFINER RPC
+-- remains usable by the browser client.
+do $room_access_test$
+declare
+  v_denied boolean := false;
+  v_result jsonb;
+begin
+  begin
+    perform 1 from public.kinopolka_rooms where room_id = 'ci-room';
+  exception when insufficient_privilege then
+    v_denied := true;
+  end;
+  if not v_denied then
+    raise exception 'anon unexpectedly has direct SELECT on kinopolka_rooms';
+  end if;
+
+  v_result := public.kinopolka_sync_room('ci-room', '{"items":[]}'::jsonb, false);
+  if v_result->'data' is null then
+    raise exception 'token-validated room RPC failed after direct SELECT was revoked';
+  end if;
+end
+$room_access_test$;
+
 insert into public.kinopolka_ai_room_settings(room_id, primary_provider, fallback_providers)
 values ('ci-room', 'gigachat', array['ollama'])
 on conflict (room_id) do update
