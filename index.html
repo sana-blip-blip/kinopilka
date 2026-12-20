@@ -2899,7 +2899,7 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
             format: 'json',
             options: { temperature: 0.1 },
           }),
-        }, 155000);
+        }, 900000);
         const content = response && response.message && typeof response.message.content === 'string' ? response.message.content : '';
         if (!content.trim()) throw new Error('Ollama вернула пустой ответ.');
         let parsed;
