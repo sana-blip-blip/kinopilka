@@ -50,7 +50,11 @@ begin
   if v_shared->>'ratingA' <> '8' or v_shared->>'ratingB' <> '9' then
     raise exception 'concurrent field merge lost independent ratings: %', v_shared;
   end if;
-end $$;
+  if (select sync_revision from public.kinopolka_rooms where room_id = 'ci-concurrency') <> 2
+     or (select count(*) from public.kinopolka_room_changes where room_id = 'ci-concurrency') <> 2 then
+    raise exception 'legacy room RPC writes were not appended to the delta journal';
+  end if;
+end $;
 SQL
 
 echo "Concurrent two-device room merge: passed"
