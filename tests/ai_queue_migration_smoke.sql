@@ -85,10 +85,53 @@ begin
   select job_id into v_job from public.kinopolka_ai_jobs
   where room_id = 'ci-room' and title = 'Arrival' order by created_at desc limit 1;
 
+  v_claimed := 0;
+  begin
+    perform public.kinopolka_claim_ai_job('ci-room', 'agent-giga-001', array['gigachat'], null);
+  exception when invalid_parameter_value then
+    v_claimed := -1;
+  end;
+  if v_claimed <> -1 then
+    raise exception 'claim RPC accepted a NULL lease duration';
+  end if;
+
   select count(*) into v_claimed
   from public.kinopolka_claim_ai_job('ci-room', 'agent-giga-001', array['gigachat'], 180);
   if v_claimed <> 1 then
     raise exception 'primary provider was not claimed; rows %, job %', v_claimed, v_job;
+  end if;
+
+  v_claimed := 0;
+  begin
+    perform public.kinopolka_heartbeat_ai_job(v_job, null, 180);
+  exception when invalid_parameter_value then
+    v_claimed := -1;
+  end;
+  if v_claimed <> -1 then
+    raise exception 'heartbeat RPC accepted a NULL agent ID';
+  end if;
+
+  v_claimed := 0;
+  begin
+    perform public.kinopolka_heartbeat_ai_job(v_job, 'agent-giga-001', null);
+  exception when invalid_parameter_value then
+    v_claimed := -1;
+  end;
+  if v_claimed <> -1 then
+    raise exception 'heartbeat RPC accepted a NULL lease duration';
+  end if;
+
+  v_claimed := 0;
+  begin
+    perform public.kinopolka_complete_ai_job(
+      v_job, null,
+      '{"title":"Arrival","category":"movie"}'::jsonb
+    );
+  exception when invalid_parameter_value then
+    v_claimed := -1;
+  end;
+  if v_claimed <> -1 then
+    raise exception 'complete RPC accepted a NULL agent ID';
   end if;
 
   if not public.kinopolka_complete_ai_job(
@@ -119,6 +162,16 @@ begin
   from public.kinopolka_claim_ai_job('ci-room', 'agent-giga-001', array['gigachat'], 180);
   if v_claimed <> 1 then
     raise exception 'second primary provider was not claimed';
+  end if;
+
+  v_claimed := 0;
+  begin
+    perform public.kinopolka_fail_ai_job(v_job, null, 'provider_unavailable');
+  exception when invalid_parameter_value then
+    v_claimed := -1;
+  end;
+  if v_claimed <> -1 then
+    raise exception 'fail RPC accepted a NULL agent ID';
   end if;
 
   v_next := public.kinopolka_fail_ai_job(v_job, 'agent-giga-001', 'provider_unavailable');
