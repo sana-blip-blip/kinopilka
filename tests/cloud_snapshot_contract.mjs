@@ -18,6 +18,34 @@ assert.match(html, /function expandCloudJournalPayload\(payload\)/, 'partial jou
 assert.match(html, /function applyCloudJournalPage\(entries\)/, 'client must apply journal entries in order');
 assert.match(html, /cloudDeltaMode = 'legacy'/, 'client must retain compatibility with databases without delta migrations');
 
+const patchStart = html.indexOf('function expandCloudJournalPayload(payload)');
+const patchEnd = html.indexOf('function applyCloudJournalPage(entries)', patchStart);
+assert.ok(patchStart >= 0 && patchEnd > patchStart, 'journal patch helper must be available');
+const patchSandbox = {
+  ITEM_SYNC_FIELDS: ['title', 'status', 'ratingA', 'ratingB', 'poster', 'note'],
+  state: {
+    items: [{
+      id: 'patch-card', title: 'Local newer title', status: 'planned', ratingA: 8,
+      ratingB: null, poster: '', note: '', updatedAt: 30,
+      _fieldUpdatedAt: { title: 30, status: 10, ratingA: 10, ratingB: 10, poster: 10, note: 10 },
+    }],
+  },
+};
+runInNewContext(
+  html.slice(patchStart, patchEnd) + '\\nthis.expandCloudJournalPayload = expandCloudJournalPayload;',
+  patchSandbox,
+);
+const expandedPatch = patchSandbox.expandCloudJournalPayload({
+  items: [{
+    id: 'patch-card', ratingA: 9, updatedAt: 31,
+    _fieldUpdatedAt: { title: 20, status: 20, ratingA: 31, ratingB: 20, poster: 20, note: 20 },
+  }],
+});
+assert.equal(expandedPatch.items[0].title, 'Local newer title', 'omitted title must retain the local value');
+assert.equal(expandedPatch.items[0]._fieldUpdatedAt.title, 30, 'omitted title timestamp must not be advanced by the sender full timestamp map');
+assert.equal(expandedPatch.items[0].ratingA, 9, 'included field must be patched');
+assert.equal(expandedPatch.items[0]._fieldUpdatedAt.ratingA, 31, 'included field timestamp must be applied');
+
 const start = html.indexOf('function itemFieldTimestamp(item, field)');
 const end = html.indexOf('\n    let cloudPollTimer', start);
 assert.ok(start >= 0 && end > start, 'field acknowledgement helpers must exist');
