@@ -4364,7 +4364,6 @@ begin
           const changed = mergeRemoteData(initial.data);
           if (changed) renderAll();
           acknowledgeCloudPosters(initial.data.items);
-          setCloudRevision(initial.revision);
           cloudSyncAckByRoom[cloudRoomStoreId(syncContext.room, syncContext.url)] = {
             profilesFieldUpdatedAt: initial.data.profilesFieldUpdatedAt || {},
             categoriesUpdatedAt: Number(initial.data.categoriesUpdatedAt) || 0,
@@ -4372,7 +4371,10 @@ begin
             deletedCategories: initial.data.deletedCategories || {},
           };
           persistRoomStore(CLOUD_SYNC_ACK_KEY, cloudSyncAckByRoom);
+          // Persist merged data before advancing the cursor, so a crash cannot
+          // acknowledge a snapshot that was not durably stored locally.
           saveState(true);
+          setCloudRevision(initial.revision);
           if (syncContext.allowCreate) {
             cloudConfig.allowCreate = false;
             saveCloudConfig();
@@ -4431,6 +4433,8 @@ begin
             throw new Error('Нарушен порядок revision в журнале изменений.');
           }
           cursor = nextRevision;
+          // The local state must be durable before its revision is acknowledged.
+          saveState(true);
           setCloudRevision(cursor);
           hasMore = page.has_more === true;
           if (hasMore && !page.changes.length) throw new Error('Журнал сообщил о следующей странице без изменений.');
