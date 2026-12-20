@@ -3237,6 +3237,7 @@ grant execute on function public.kinopolka_sync_room(text, jsonb, boolean) to an
         title: String(job.title || '').trim(),
         entity_type: String(job.entity_type || ''),
         source_url: job.source_url || null,
+        target_item_id: typeof job.target_item_id === 'string' ? job.target_item_id : null,
         existing_item: job.existing_data && typeof job.existing_data === 'object' ? job.existing_data : null,
         allowed_categories: allowedCategories.slice().sort(),
       };
@@ -3777,6 +3778,7 @@ grant execute on function public.kinopolka_sync_room(text, jsonb, boolean) to an
             title: item.title, category: item.category,
             description: item.description || '', duration: item.duration || '',
             poster_present: Boolean(item.poster),
+            poster_type: !item.poster ? 'missing' : (String(item.poster).startsWith('data:') ? 'embedded_image' : 'remote_url'),
             poster_type: !item.poster ? 'missing' : (String(item.poster).startsWith('data:') ? 'embedded_image' : 'remote_url'),
           },
         }),
