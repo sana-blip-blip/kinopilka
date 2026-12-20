@@ -183,9 +183,7 @@ begin
   select coalesce(jsonb_agg(item order by item_id), '[]'::jsonb)
   into v_items
   from merged_items
-  where coalesce((v_deleted->>item_id)::numeric, -1) < case
-    when coalesce(item->>'updatedAt', '') ~ '^[0-9]+([.][0-9]+)?$' then (item->>'updatedAt')::numeric
-    else 0 end;
+  where not (v_deleted ? item_id);
 
   -- Merge profile A and B independently, using legacy global timestamps as fallback.
   v_current_profiles_ts := case
