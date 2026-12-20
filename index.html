@@ -2706,6 +2706,7 @@
 
     // ===== Cloud Sync (Supabase REST) =====
     const CLOUD_KEY = 'kinopolka_cloud_cfg_v1';
+    const CLOUD_POSTER_ACK_KEY = 'kinopolka_cloud_poster_ack_v1';
     const SUPABASE_SQL = `create table if not exists public.kinopolka_rooms (
   room_id text primary key,
   access_token text,
@@ -3073,6 +3074,43 @@ begin
     }
     let cloudStatus = { state: 'offline', message: '', lastSync: null };
     let lastRemoteUpdatedAt = '';
+
+    function loadCloudPosterAck() {
+      try {
+        const value = JSON.parse(localStorage.getItem(CLOUD_POSTER_ACK_KEY) || '{}');
+        return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+      } catch { return {}; }
+    }
+
+    let cloudPosterAck = loadCloudPosterAck();
+
+    function posterFieldTimestamp(item) {
+      const fieldTime = Number(item && item._fieldUpdatedAt && item._fieldUpdatedAt.poster);
+      if (Number.isFinite(fieldTime) && fieldTime >= 0) return fieldTime;
+      const itemTime = Number(item && item.updatedAt);
+      return Number.isFinite(itemTime) && itemTime >= 0 ? itemTime : 0;
+    }
+
+    function buildCloudSnapshotItems() {
+      const roomAck = cloudPosterAck[cloudConfig.room] && typeof cloudPosterAck[cloudConfig.room] === 'object'
+        ? cloudPosterAck[cloudConfig.room] : {};
+      return state.items.map(item => {
+        const copy = { ...item };
+        const acknowledgedAt = Number(roomAck[item.id]) || 0;
+        if (posterFieldTimestamp(item) <= acknowledgedAt) delete copy.poster;
+        return copy;
+      });
+    }
+
+    function acknowledgeCloudPosters(remoteItems) {
+      const roomAck = {};
+      for (const item of Array.isArray(remoteItems) ? remoteItems : []) {
+        if (!item || typeof item.id !== 'string' || !/^[a-z0-9_-]{1,100}$/i.test(item.id)) continue;
+        roomAck[item.id] = posterFieldTimestamp(item);
+      }
+      cloudPosterAck[cloudConfig.room] = roomAck;
+      try { localStorage.setItem(CLOUD_POSTER_ACK_KEY, JSON.stringify(cloudPosterAck)); } catch {}
+    }
     let cloudPollTimer = null;
     let cloudPushTimer = null;
     let cloudBusy = false;
@@ -4069,7 +4107,9 @@ begin
           profilesFieldUpdatedAt: state.profilesFieldUpdatedAt || { A: 0, B: 0 },
           categories: getCategories(),
           categoriesUpdatedAt: state.categoriesUpdatedAt || 0,
-          items: state.items,
+          // The server already has posters whose field timestamp was acknowledged.
+          // Omitting those fields lets the SQL merge preserve them without resending Base64.
+          items: buildCloudSnapshotItems(),
           deletedIds: state.deletedIds || {},
           deletedCategories: state.deletedCategories || {},
         };
@@ -4098,6 +4138,7 @@ begin
         }
         const serverTimestamp = Date.parse(result.updated_at || '');
         if (Number.isFinite(serverTimestamp)) lastRemoteUpdatedAt = String(result.updated_at || '');
+        acknowledgeCloudPosters(result.data.items);
 
         // Merge the canonical server result into the live state, preserving any
         // edits made locally while the network request was in flight.
