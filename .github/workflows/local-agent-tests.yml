@@ -35,6 +35,8 @@ jobs:
         run: node tests/check_inline_scripts.mjs
       - name: Check AI enrichment source contract
         run: node tests/ai_enrichment_contract.mjs
+      - name: Check Supabase room access security contract
+        run: node tests/security_contract.mjs
       - name: Apply every SQL migration in filename order
         env:
           PGPASSWORD: postgres
