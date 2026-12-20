@@ -46,6 +46,11 @@ begin
     raise exception 'room_delta_payload_invalid' using errcode = '22023';
   end if;
 
+  -- Serialize retries for the same room before checking change_id. Without this
+  -- lock two simultaneous retries can both pass EXISTS and one then fail on the
+  -- unique constraint instead of returning the original revision.
+  perform pg_advisory_xact_lock(hashtextextended(p_room_id, 0));
+
   select exists (
     select 1 from public.kinopolka_room_changes
     where room_id = p_room_id and change_id = p_change_id
