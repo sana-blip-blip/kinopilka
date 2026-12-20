@@ -28,6 +28,11 @@ begin
   if v_result->'data' is null then
     raise exception 'token-validated room RPC failed after direct SELECT was revoked';
   end if;
+
+  v_result := public.kinopolka_room_head('ci-room');
+  if v_result->>'updated_at' is null then
+    raise exception 'token-validated room head probe did not return updated_at';
+  end if;
 end
 $room_access_test$;
 
@@ -152,6 +157,16 @@ begin
   end;
   if not v_denied then
     raise exception 'room RPC accepted a wrong room token';
+  end if;
+
+  v_denied := false;
+  begin
+    perform public.kinopolka_room_head('ci-room');
+  exception when insufficient_privilege then
+    v_denied := true;
+  end;
+  if not v_denied then
+    raise exception 'room head probe accepted a wrong room token';
   end if;
 end
 $wrong_token_test$;
