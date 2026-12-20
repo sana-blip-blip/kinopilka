@@ -914,6 +914,8 @@
           A: { name: 'Я', emoji: '💖' },
           B: { name: 'Парень', emoji: '💙' },
         },
+        profilesUpdatedAt: 0,
+        profilesFieldUpdatedAt: { A: 0, B: 0 },
         activeProfile: 'A',
         darkMode: false,
         categories: cloneDefaultCategories(),
@@ -958,6 +960,11 @@
           profiles: {
             A: sanitizeProfile(parsed.profiles && parsed.profiles.A, 'Я', '💖'),
             B: sanitizeProfile(parsed.profiles && parsed.profiles.B, 'Парень', '💙'),
+          },
+          profilesUpdatedAt: Number(parsed.profilesUpdatedAt) || 0,
+          profilesFieldUpdatedAt: {
+            A: Number(parsed.profilesFieldUpdatedAt && parsed.profilesFieldUpdatedAt.A) || Number(parsed.profilesUpdatedAt) || 0,
+            B: Number(parsed.profilesFieldUpdatedAt && parsed.profilesFieldUpdatedAt.B) || Number(parsed.profilesUpdatedAt) || 0,
           },
           categories,
           items: parsed.items.slice(0, 5000).map(item => sanitizeItem(item, categories)).filter(Boolean),
@@ -2439,10 +2446,23 @@
     });
 
     document.getElementById('btnSaveProfiles').addEventListener('click', () => {
-      state.profiles.A.emoji = document.getElementById('profEmojiA').value.trim() || '💖';
-      state.profiles.A.name = document.getElementById('profNameA').value.trim() || 'Я';
-      state.profiles.B.emoji = document.getElementById('profEmojiB').value.trim() || '💙';
-      state.profiles.B.name = document.getElementById('profNameB').value.trim() || 'Парень';
+      const updatedAt = Date.now();
+      const nextProfiles = {
+        A: sanitizeProfile({ emoji: document.getElementById('profEmojiA').value.trim() || '💖', name: document.getElementById('profNameA').value.trim() || 'Я' }, 'Я', '💖'),
+        B: sanitizeProfile({ emoji: document.getElementById('profEmojiB').value.trim() || '💙', name: document.getElementById('profNameB').value.trim() || 'Парень' }, 'Парень', '💙'),
+      };
+      state.profilesFieldUpdatedAt = { ...(state.profilesFieldUpdatedAt || { A: 0, B: 0 }) };
+      for (const profile of ['A', 'B']) {
+        if (JSON.stringify(nextProfiles[profile]) !== JSON.stringify(state.profiles[profile])) {
+          state.profilesFieldUpdatedAt[profile] = updatedAt;
+        }
+      }
+      state.profiles = nextProfiles;
+      state.profilesUpdatedAt = Math.max(
+        Number(state.profilesUpdatedAt) || 0,
+        Number(state.profilesFieldUpdatedAt.A) || 0,
+        Number(state.profilesFieldUpdatedAt.B) || 0
+      );
       saveState();
       renderAll();
       showToast('Имена сохранены');
@@ -2681,6 +2701,8 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
         A: { name: 'Я', emoji: '💖' },
         B: { name: 'Парень', emoji: '💙' },
       };
+      state.profilesUpdatedAt = 0;
+      state.profilesFieldUpdatedAt = { A: 0, B: 0 };
       state.categories = cloneDefaultCategories();
       state.categoriesUpdatedAt = 0;
       state.activeProfile = 'A';
@@ -3630,6 +3652,7 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
         const snapshot = {
           profiles: state.profiles,
           profilesUpdatedAt: state.profilesUpdatedAt || 0,
+          profilesFieldUpdatedAt: state.profilesFieldUpdatedAt || { A: 0, B: 0 },
           categories: getCategories(),
           categoriesUpdatedAt: state.categoriesUpdatedAt || 0,
           items: state.items,
