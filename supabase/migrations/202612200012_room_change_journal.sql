@@ -83,28 +83,13 @@ begin
     end if;
   end if;
 
-  if p_since_revision is null then
-    return jsonb_build_object(
-      'revision', v_revision,
-      'updated_at', v_updated_at,
-      'data', v_data,
-      'changes', '[]'::jsonb
-    );
-  end if;
-
-  select coalesce(jsonb_agg(jsonb_build_object(
-    'revision', c.revision,
-    'change_id', c.change_id,
-    'changes', c.changes
-  ) order by c.revision), '[]'::jsonb)
-  into v_changes
-  from public.kinopolka_room_changes c
-  where c.room_id = p_room_id and c.revision > p_since_revision;
-
+  -- Push acknowledges the new head only. The client fetches journal entries
+  -- through the paginated pull RPC, preventing an old offline cursor from
+  -- producing an unbounded response from this write endpoint.
   return jsonb_build_object(
     'revision', v_revision,
     'updated_at', v_updated_at,
-    'changes', v_changes
+    'changes', '[]'::jsonb
   );
 end;
 $$;
