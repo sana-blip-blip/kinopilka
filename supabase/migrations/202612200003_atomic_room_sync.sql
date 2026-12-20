@@ -34,6 +34,7 @@ begin
      or p_data is null
      or jsonb_typeof(p_data) <> 'object'
      or jsonb_typeof(p_data->'items') <> 'array'
+     or jsonb_array_length(p_data->'items') > 5000
      or octet_length(p_data::text) > 8000000
      or (p_data ? 'deletedIds' and p_data->'deletedIds' <> 'null'::jsonb and jsonb_typeof(p_data->'deletedIds') <> 'object')
      or (p_data ? 'profiles' and p_data->'profiles' <> 'null'::jsonb and jsonb_typeof(p_data->'profiles') <> 'object')
@@ -78,7 +79,8 @@ begin
     select key as item_id,
       case when value #>> '{}' ~ '^[0-9]+([.][0-9]+)?$'
         then (value #>> '{}')::numeric else 0 end as deleted_at
-    from jsonb_each(coalesce(p_data->'deletedIds', '{}'::jsonb))
+    from jsonb_each(case when jsonb_typeof(p_data->'deletedIds') = 'object'
+      then p_data->'deletedIds' else '{}'::jsonb end)
   )
   select coalesce(jsonb_object_agg(item_id, max_deleted_at), '{}'::jsonb)
   into v_deleted
@@ -127,10 +129,12 @@ begin
     when coalesce(p_data->>'profilesUpdatedAt', '') ~ '^[0-9]+([.][0-9]+)?$'
       then (p_data->>'profilesUpdatedAt')::numeric else 0 end;
   if v_profiles_ts >= v_current_profiles_ts then
-    v_profiles := coalesce(p_data->'profiles', v_current->'profiles', '{}'::jsonb);
+    v_profiles := case when jsonb_typeof(p_data->'profiles') = 'object' then p_data->'profiles'
+      when jsonb_typeof(v_current->'profiles') = 'object' then v_current->'profiles' else '{}'::jsonb end;
     v_profiles_ts := greatest(v_profiles_ts, v_current_profiles_ts);
   else
-    v_profiles := coalesce(v_current->'profiles', p_data->'profiles', '{}'::jsonb);
+    v_profiles := case when jsonb_typeof(v_current->'profiles') = 'object' then v_current->'profiles'
+      when jsonb_typeof(p_data->'profiles') = 'object' then p_data->'profiles' else '{}'::jsonb end;
     v_profiles_ts := v_current_profiles_ts;
   end if;
 
@@ -143,9 +147,11 @@ begin
     when coalesce(p_data->>'categoriesUpdatedAt', '') ~ '^[0-9]+([.][0-9]+)?$'
       then (p_data->>'categoriesUpdatedAt')::numeric else 0 end;
   if v_categories_ts >= v_current_categories_ts then
-    v_categories := coalesce(v_current->'categories', '{}'::jsonb) || coalesce(p_data->'categories', '{}'::jsonb);
+    v_categories := (case when jsonb_typeof(v_current->'categories') = 'object' then v_current->'categories' else '{}'::jsonb end)
+      || (case when jsonb_typeof(p_data->'categories') = 'object' then p_data->'categories' else '{}'::jsonb end);
   else
-    v_categories := coalesce(p_data->'categories', '{}'::jsonb) || coalesce(v_current->'categories', '{}'::jsonb);
+    v_categories := (case when jsonb_typeof(p_data->'categories') = 'object' then p_data->'categories' else '{}'::jsonb end)
+      || (case when jsonb_typeof(v_current->'categories') = 'object' then v_current->'categories' else '{}'::jsonb end);
   end if;
   v_categories_ts := greatest(v_categories_ts, v_current_categories_ts);
 
