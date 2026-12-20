@@ -40,6 +40,47 @@ begin
 end
 $room_access_test$;
 
+-- Revisioned journal must preserve ordered deltas and make retries idempotent.
+do $room_delta_test$
+declare
+  v_first jsonb;
+  v_retry jsonb;
+  v_pull jsonb;
+  v_revision bigint;
+  v_change_id uuid := '11111111-1111-4111-8111-111111111111';
+begin
+  v_first := public.kinopolka_sync_room_delta(
+    'ci-room',
+    '{"items":[{"id":"delta-check","title":"Delta card","updatedAt":30,"_fieldUpdatedAt":{"title":30}}]}'::jsonb,
+    v_change_id,
+    0,
+    false
+  );
+  v_revision := (v_first->>'revision')::bigint;
+  if v_revision < 1 or jsonb_array_length(v_first->'changes') <> 1 then
+    raise exception 'delta push did not return its journal entry: %', v_first;
+  end if;
+
+  v_retry := public.kinopolka_sync_room_delta(
+    'ci-room',
+    '{"items":[{"id":"delta-check","title":"Delta card","updatedAt":30,"_fieldUpdatedAt":{"title":30}}]}'::jsonb,
+    v_change_id,
+    0,
+    false
+  );
+  if (v_retry->>'revision')::bigint <> v_revision then
+    raise exception 'replayed change_id allocated another revision';
+  end if;
+
+  v_pull := public.kinopolka_pull_room_changes('ci-room', v_revision - 1);
+  if (v_pull->>'revision')::bigint <> v_revision
+     or jsonb_array_length(v_pull->'changes') <> 1
+     or v_pull->'changes'->0->'changes'->'items'->0->>'id' <> 'delta-check' then
+    raise exception 'delta pull did not return the ordered journal entry: %', v_pull;
+  end if;
+end
+$room_delta_test$;
+
 -- A partial card update without the poster field must preserve the acknowledged
 -- server-side Base64 poster and its original field timestamp.
 do $poster_preservation_test$
