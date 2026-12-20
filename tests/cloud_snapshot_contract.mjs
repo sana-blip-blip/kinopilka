@@ -10,6 +10,7 @@ const end = html.indexOf('\n    let cloudPollTimer', start);
 assert.ok(start >= 0 && end > start, 'poster acknowledgement helpers must exist');
 
 const sandbox = {
+  CLOUD_POSTER_ACK_KEY: 'test-poster-ack',
   cloudConfig: { room: 'room-a' },
   cloudPosterAck: { 'room-a': { existing: 10 } },
   state: {
