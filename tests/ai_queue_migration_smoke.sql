@@ -52,7 +52,7 @@ begin
   end if;
 
   select jsonb_agg(to_jsonb(n)) into v_large_items
-  from generate_series(1, 5001) as values(n);
+  from generate_series(1, 5001) as gs(n);
   v_rejected := false;
   begin
     perform public.kinopolka_sync_room(
