@@ -54,9 +54,10 @@ runInNewContext(
 );
 
 const delta = sandbox.buildCloudSnapshotItems();
-assert.equal(delta.length, 2, 'unchanged legacy item must be omitted while changed and new items remain');
+assert.equal(delta.length, 3, 'legacy items must resend fields not covered by the old poster-only acknowledgement');
 const legacy = delta.find(item => item.id === 'legacy');
 assert.ok(legacy, 'legacy item must still send non-poster fields because old ack covered only poster');
+assert.equal(legacy.title, 'Legacy', 'legacy item must resend its unacknowledged title');
 assert.equal(Object.hasOwn(legacy, 'poster'), false, 'legacy acknowledged poster must not be resent');
 const existing = delta.find(item => item.id === 'existing');
 assert.deepEqual(Object.keys(existing).sort(), ['_fieldUpdatedAt', 'id', 'ratingA', 'updatedAt'].sort(),
