@@ -262,6 +262,12 @@ begin
   if exists (select 1 from public.kinopolka_ai_room_settings where room_id = 'ci-room') then
     raise exception 'wrong room token revealed settings';
   end if;
+  if exists (select 1 from public.kinopolka_ai_jobs where room_id = 'ci-room') then
+    raise exception 'wrong room token revealed AI jobs';
+  end if;
+  if exists (select 1 from public.kinopolka_ai_attempts where room_id = 'ci-room') then
+    raise exception 'wrong room token revealed AI attempts';
+  end if;
 
   begin
     perform public.kinopolka_sync_room('ci-room', '{"items":[]}'::jsonb, false);
