@@ -92,6 +92,14 @@ delta_pid_b=$!
 wait "$delta_pid_a"
 wait "$delta_pid_b"
 
+# The same change_id may be retried concurrently after a client timeout.
+run_delta "$delta_a" "cccccccc-cccc-4ccc-8ccc-cccccccccccc" &
+retry_pid_a=$!
+run_delta "$delta_a" "cccccccc-cccc-4ccc-8ccc-cccccccccccc" &
+retry_pid_b=$!
+wait "$retry_pid_a"
+wait "$retry_pid_b"
+
 psql -h localhost -U postgres -d kinopolka_test -v ON_ERROR_STOP=1 <<'SQL'
 do $$
 declare
@@ -111,7 +119,7 @@ begin
   if v_card->>'ratingA' <> '7' or v_card->>'ratingB' <> '9' then
     raise exception 'concurrent delta merge lost independent ratings: %', v_card;
   end if;
-  if v_revision <> 2 or v_changes <> 2 then
+  if v_revision <> 3 or v_changes <> 3 then
     raise exception 'concurrent delta pushes did not allocate two ordered revisions: %, %', v_revision, v_changes;
   end if;
 end $$;
