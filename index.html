@@ -4227,6 +4227,7 @@ begin
       const room = roomBase + '-' + roomToken.slice(0, 32);
       clearRoomState();
       cloudConfig = { url, key, room, roomToken, enabled: true, allowCreate: true };
+      lastRemoteUpdatedAt = 0;
       document.getElementById('sbRoom').value = room;
       saveCloudConfig();
       startCloudPolling();
@@ -4252,6 +4253,7 @@ begin
     document.getElementById('btnCloudDisconnect').addEventListener('click', () => {
       stopCloudPolling();
       cloudConfig.enabled = false;
+      lastRemoteUpdatedAt = 0;
       clearRoomState();
       renderAll();
       saveCloudConfig();
