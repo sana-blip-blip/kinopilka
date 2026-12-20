@@ -2659,6 +2659,7 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
     let cloudPollTimer = null;
     let cloudPushTimer = null;
     let cloudBusy = false;
+    let cloudSyncPending = false;
 
     const OLLAMA_LOCAL_CONFIG_KEY = 'kinopolka_ollama_local_v1';
 
@@ -3549,7 +3550,11 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
     }
 
     async function cloudSyncNow(showSuccessToast = false) {
-      if (!cloudConfig.enabled || !cloudConfig.url || !cloudConfig.key || !cloudConfig.room || cloudBusy) return;
+      if (!cloudConfig.enabled || !cloudConfig.url || !cloudConfig.key || !cloudConfig.room) return;
+      if (cloudBusy) {
+        cloudSyncPending = true;
+        return;
+      }
       if (!normalizeSupabaseUrl(cloudConfig.url) || !isAllowedSupabaseKey(cloudConfig.key) || !isValidRoomToken(cloudConfig.roomToken)) {
         cloudStatus = { state: 'error', message: 'Неверный URL, ключ или токен комнаты. Разрешён только Publishable/anon ключ.', lastSync: null };
         updateCloudUI();
@@ -3562,108 +3567,49 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
       updateCloudUI();
 
       try {
-        // Use direct REST so both legacy JWT (eyJ...) and new sb_publishable_ keys work reliably
-        const client = null;
-        let remote = null;
-
-        if (client) {
-          const { data: row, error: readErr } = await client
-            .from('kinopolka_rooms')
-            .select('data, updated_at')
-            .eq('room_id', cloudConfig.room)
-            .maybeSingle();
-
-          if (readErr) {
-            throw new Error(readErr.message || readErr.code || 'Ошибка чтения из Supabase');
+        // Send a snapshot to a server-side transaction. The database locks the
+        // room row and merges this snapshot with the latest committed room state.
+        const snapshot = {
+          profiles: state.profiles,
+          profilesUpdatedAt: state.profilesUpdatedAt || 0,
+          categories: getCategories(),
+          categoriesUpdatedAt: state.categoriesUpdatedAt || 0,
+          items: state.items,
+          deletedIds: state.deletedIds || {},
+        };
+        const response = await fetch(`${cloudConfig.url}/rest/v1/rpc/kinopolka_sync_room`, {
+          method: 'POST',
+          headers: sbHeaders({ 'Accept': 'application/json', 'Prefer': 'return=representation' }),
+          body: JSON.stringify({
+            p_room_id: cloudConfig.room,
+            p_data: snapshot,
+            p_create_if_missing: Boolean(cloudConfig.allowCreate),
+          }),
+        });
+        if (!response.ok) {
+          const detail = await response.text().catch(() => '');
+          if (response.status === 404 && /kinopolka_sync_room|function/i.test(detail)) {
+            throw new Error('Серверная синхронизация ещё не установлена. Примени supabase/migrations/202612200003_atomic_room_sync.sql в Supabase SQL Editor.');
           }
-          remote = row ? row.data : null;
-
-          let changed = false;
-          if (remote) {
-            changed = mergeRemoteData(remote);
+          if (response.status === 401 || response.status === 403) {
+            throw new Error('Supabase отклонил доступ к комнате. Проверь ссылку-приглашение и токен комнаты. ' + detail.slice(0, 180));
           }
-
-          const payload = {
-            room_id: cloudConfig.room,
-            access_token: cloudConfig.roomToken,
-            data: {
-              profiles: state.profiles,
-              profilesUpdatedAt: state.profilesUpdatedAt || 0,
-              categories: getCategories(),
-              categoriesUpdatedAt: state.categoriesUpdatedAt || 0,
-              items: state.items,
-              deletedIds: state.deletedIds || {},
-            },
-            updated_at: new Date().toISOString(),
-          };
-
-          const { error: writeErr } = await client
-            .from('kinopolka_rooms')
-            .upsert(payload, { onConflict: 'room_id' });
-
-          if (writeErr) {
-            throw new Error(writeErr.message || writeErr.code || 'Ошибка записи в Supabase');
-          }
-
-          saveState(true);
-          if (cloudConfig.allowCreate) {
-            cloudConfig.allowCreate = false;
-            saveCloudConfig();
-          }
-          if (changed) renderAll();
-        } else {
-          // Fallback to direct REST if CDN script failed to load
-          const endpoint = `${cloudConfig.url}/rest/v1/kinopolka_rooms`;
-          const query = `${endpoint}?room_id=eq.${encodeURIComponent(cloudConfig.room)}&select=data,updated_at`;
-          const res = await fetch(query, { headers: sbHeaders() });
-          if (!res.ok) {
-            const errText = await res.text().catch(() => '');
-            if (res.status === 401) {
-              throw new Error(`HTTP 401 (неверный API-ключ): проверь, что URL и ключ из одного проекта и скопирован именно Publishable (sb_publishable_...) или Legacy anon (eyJ...). Детали: ${errText}`);
-            }
-            if (res.status === 404 || errText.includes('kinopolka_rooms')) {
-              throw new Error(`Таблица не найдена (HTTP ${res.status}): выполни SQL из инструкции в SQL Editor Supabase. Детали: ${errText}`);
-            }
-            throw new Error(`HTTP ${res.status}: ${errText || 'проверьте URL, ключ и SQL'}`);
-          }
-          const rows = await res.json();
-          remote = rows && rows[0] ? rows[0].data : null;
-          if (!remote && !cloudConfig.allowCreate) {
-            throw new Error('Комната не найдена или приглашение ведёт не в неё. Не создаю пустую комнату. Подключитесь по актуальной пригласительной ссылке владельца.');
-          }
-
-          let changed = false;
-          if (remote) {
-            changed = mergeRemoteData(remote);
-          }
-
-          const payload = {
-            room_id: cloudConfig.room,
-            access_token: cloudConfig.roomToken,
-            data: {
-              profiles: state.profiles,
-              profilesUpdatedAt: state.profilesUpdatedAt || 0,
-              categories: getCategories(),
-              categoriesUpdatedAt: state.categoriesUpdatedAt || 0,
-              items: state.items,
-              deletedIds: state.deletedIds || {},
-            },
-            updated_at: new Date().toISOString(),
-          };
-
-          const upRes = await fetch(endpoint, {
-            method: 'POST',
-            headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
-            body: JSON.stringify(payload),
-          });
-          if (!upRes.ok) {
-            const errText = await upRes.text().catch(() => '');
-            throw new Error(`Ошибка записи HTTP ${upRes.status}: ${errText}`);
-          }
-
-          saveState(true);
-          if (changed) renderAll();
+          throw new Error(`Ошибка атомарной синхронизации HTTP ${response.status}: ${detail.slice(0, 240)}`);
         }
+        const result = await response.json();
+        if (!result || !result.data || !Array.isArray(result.data.items)) {
+          throw new Error('Supabase не вернул подтверждённое состояние библиотеки.');
+        }
+
+        // Merge the canonical server result into the live state, preserving any
+        // edits made locally while the network request was in flight.
+        const changed = mergeRemoteData(result.data);
+        saveState(true);
+        if (cloudConfig.allowCreate) {
+          cloudConfig.allowCreate = false;
+          saveCloudConfig();
+        }
+        if (changed) renderAll();
 
         const nowTime = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         cloudStatus = { state: 'online', message: `Синхронизировано в ${nowTime} · комната «${cloudConfig.room}»`, lastSync: Date.now() };
@@ -3676,13 +3622,24 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
         if (showSuccessToast) showToast('Ошибка синхронизации с облаком', 'error');
       } finally {
         cloudBusy = false;
+        if (cloudSyncPending && cloudConfig.enabled) {
+          cloudSyncPending = false;
+          if (cloudPushTimer) clearTimeout(cloudPushTimer);
+          cloudPushTimer = setTimeout(() => {
+            cloudPushTimer = null;
+            cloudSyncNow(false);
+          }, 250);
+        }
       }
     }
 
     function scheduleCloudPush() {
       if (!cloudConfig.enabled) return;
       if (cloudPushTimer) clearTimeout(cloudPushTimer);
-      cloudPushTimer = setTimeout(() => cloudSyncNow(false), 600);
+      cloudPushTimer = setTimeout(() => {
+        cloudPushTimer = null;
+        cloudSyncNow(false);
+      }, 600);
     }
 
     function startCloudPolling() {
