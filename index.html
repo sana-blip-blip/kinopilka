@@ -4040,26 +4040,6 @@ grant execute on function public.kinopolka_sync_room(text, jsonb, boolean) to an
       return h;
     }
 
-    let sbClient = null;
-    let sbClientSig = '';
-
-    function getSupabaseClient() {
-      if (!window.supabase || typeof window.supabase.createClient !== 'function') {
-        return null;
-      }
-      const sig = `${cloudConfig.url}::${cloudConfig.key}`;
-      if (sbClient && sbClientSig === sig) return sbClient;
-      sbClient = window.supabase.createClient(cloudConfig.url, cloudConfig.key, {
-        auth: {
-          persistSession: false,
-          autoRefreshToken: false,
-          detectSessionInUrl: false,
-        },
-      });
-      sbClientSig = sig;
-      return sbClient;
-    }
-
     async function cloudSyncNow(showSuccessToast = false) {
       if (!cloudConfig.enabled || !cloudConfig.url || !cloudConfig.key || !cloudConfig.room) return;
       if (cloudBusy) {
