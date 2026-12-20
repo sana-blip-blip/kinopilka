@@ -76,7 +76,7 @@ run_delta() {
   local payload="$1"
   local change_id="$2"
   psql -h localhost -U postgres -d kinopolka_test -v ON_ERROR_STOP=1 -q -c "
-    select set_config('request.headers', '{\\"x-kinopolka-room-token\\":\\"$(printf 'd%.0s' {1..64})\\"}', false);
+    select set_config('request.headers', jsonb_build_object('x-kinopolka-room-token', repeat('d', 64))::text, false);
     select pg_sleep(0.15);
     select public.kinopolka_sync_room_delta(
       'ci-delta-concurrency', '$payload'::jsonb,
