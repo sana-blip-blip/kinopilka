@@ -3073,6 +3073,7 @@ begin
       saveState(true);
     }
     let cloudStatus = { state: 'offline', message: '', lastSync: null };
+    let cloudConfigEpoch = 0;
     let lastRemoteUpdatedAt = '';
 
     function loadCloudPosterAck() {
@@ -3083,6 +3084,17 @@ begin
     }
 
     let cloudPosterAck = loadCloudPosterAck();
+
+    function isCurrentCloudContext(context) {
+      return Boolean(
+        context
+        && cloudConfig.enabled
+        && context.epoch === cloudConfigEpoch
+        && context.url === cloudConfig.url
+        && context.room === cloudConfig.room
+        && context.roomToken === cloudConfig.roomToken
+      );
+    }
 
     function posterFieldTimestamp(item) {
       const fieldTime = Number(item && item._fieldUpdatedAt && item._fieldUpdatedAt.poster);
@@ -4095,6 +4107,13 @@ begin
         return;
       }
 
+      const syncContext = {
+        epoch: cloudConfigEpoch,
+        url: cloudConfig.url,
+        room: cloudConfig.room,
+        roomToken: cloudConfig.roomToken,
+        allowCreate: Boolean(cloudConfig.allowCreate),
+      };
       cloudBusy = true;
       cloudStatus = { ...cloudStatus, state: 'syncing' };
       updateCloudUI();
@@ -4114,13 +4133,13 @@ begin
           deletedIds: state.deletedIds || {},
           deletedCategories: state.deletedCategories || {},
         };
-        const response = await fetch(`${cloudConfig.url}/rest/v1/rpc/kinopolka_sync_room`, {
+        const response = await fetch(`${syncContext.url}/rest/v1/rpc/kinopolka_sync_room`, {
           method: 'POST',
           headers: sbHeaders({ 'Accept': 'application/json', 'Prefer': 'return=representation' }),
           body: JSON.stringify({
-            p_room_id: cloudConfig.room,
+            p_room_id: syncContext.room,
             p_data: snapshot,
-            p_create_if_missing: Boolean(cloudConfig.allowCreate),
+            p_create_if_missing: syncContext.allowCreate,
           }),
         });
         if (!response.ok) {
@@ -4134,6 +4153,7 @@ begin
           throw new Error(`Ошибка атомарной синхронизации HTTP ${response.status}: ${detail.slice(0, 240)}`);
         }
         const result = await response.json();
+        if (!isCurrentCloudContext(syncContext)) return;
         if (!result || !result.data || !Array.isArray(result.data.items)) {
           throw new Error('Supabase не вернул подтверждённое состояние библиотеки.');
         }
@@ -4145,7 +4165,7 @@ begin
         // edits made locally while the network request was in flight.
         const changed = mergeRemoteData(result.data);
         saveState(true);
-        if (cloudConfig.allowCreate) {
+        if (syncContext.allowCreate && isCurrentCloudContext(syncContext)) {
           cloudConfig.allowCreate = false;
           saveCloudConfig();
         }
@@ -4156,6 +4176,7 @@ begin
         updateCloudUI();
         if (showSuccessToast) showToast('Облако синхронизировано!');
       } catch (err) {
+        if (!isCurrentCloudContext(syncContext)) return;
         const rawMsg = err && err.message ? String(err.message) : 'неизвестная ошибка';
         cloudStatus = { state: 'error', message: `Ошибка Supabase: ${rawMsg}`, lastSync: cloudStatus.lastSync };
         updateCloudUI();
