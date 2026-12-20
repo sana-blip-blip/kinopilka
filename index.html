@@ -3072,6 +3072,7 @@ begin
       saveState(true);
     }
     let cloudStatus = { state: 'offline', message: '', lastSync: null };
+    let lastRemoteUpdatedAt = 0;
     let cloudPollTimer = null;
     let cloudPushTimer = null;
     let cloudBusy = false;
@@ -4095,6 +4096,8 @@ begin
         if (!result || !result.data || !Array.isArray(result.data.items)) {
           throw new Error('Supabase не вернул подтверждённое состояние библиотеки.');
         }
+        const serverTimestamp = Date.parse(result.updated_at || '');
+        if (Number.isFinite(serverTimestamp)) lastRemoteUpdatedAt = Math.max(lastRemoteUpdatedAt, serverTimestamp);
 
         // Merge the canonical server result into the live state, preserving any
         // edits made locally while the network request was in flight.
@@ -4137,13 +4140,47 @@ begin
       }, 600);
     }
 
+    async function checkCloudChanges() {
+      if (!cloudConfig.enabled || cloudBusy || !cloudConfig.url || !cloudConfig.room) return;
+      try {
+        const response = await fetch(`${cloudConfig.url}/rest/v1/rpc/kinopolka_room_head`, {
+          method: 'POST',
+          headers: sbHeaders({ 'Accept': 'application/json' }),
+          body: JSON.stringify({ p_room_id: cloudConfig.room }),
+        });
+        // Older Supabase projects may not have migration 010 yet. Keep the
+        // previous behavior until the lightweight probe is installed.
+        if (response.status === 404) {
+          cloudSyncNow(false);
+          return;
+        }
+        if (!response.ok) {
+          const detail = await response.text().catch(() => '');
+          throw new Error(`Проверка изменений HTTP ${response.status}: ${detail.slice(0, 180)}`);
+        }
+        const head = await response.json();
+        const serverTimestamp = Date.parse(head && head.updated_at ? head.updated_at : '');
+        if (!Number.isFinite(serverTimestamp)) {
+          throw new Error('Supabase вернул некорректную метку обновления комнаты.');
+        }
+        if (serverTimestamp > lastRemoteUpdatedAt && !cloudBusy) {
+          cloudSyncNow(false);
+        }
+      } catch (err) {
+        cloudStatus = {
+          state: 'error',
+          message: `Ошибка проверки облака: ${err && err.message ? err.message : 'неизвестная ошибка'}`,
+          lastSync: cloudStatus.lastSync,
+        };
+        updateCloudUI();
+      }
+    }
+
     function startCloudPolling() {
       stopCloudPolling();
       if (!cloudConfig.enabled) return;
       cloudPollTimer = setInterval(() => {
-        if (!document.hidden && !cloudBusy) {
-          cloudSyncNow(false);
-        }
+        if (!document.hidden && !cloudBusy) checkCloudChanges();
       }, 5000);
     }
 
