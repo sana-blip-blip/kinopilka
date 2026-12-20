@@ -3072,7 +3072,7 @@ begin
       saveState(true);
     }
     let cloudStatus = { state: 'offline', message: '', lastSync: null };
-    let lastRemoteUpdatedAt = 0;
+    let lastRemoteUpdatedAt = '';
     let cloudPollTimer = null;
     let cloudPushTimer = null;
     let cloudBusy = false;
@@ -4097,7 +4097,7 @@ begin
           throw new Error('Supabase не вернул подтверждённое состояние библиотеки.');
         }
         const serverTimestamp = Date.parse(result.updated_at || '');
-        if (Number.isFinite(serverTimestamp)) lastRemoteUpdatedAt = Math.max(lastRemoteUpdatedAt, serverTimestamp);
+        if (Number.isFinite(serverTimestamp)) lastRemoteUpdatedAt = String(result.updated_at || '');
 
         // Merge the canonical server result into the live state, preserving any
         // edits made locally while the network request was in flight.
@@ -4163,7 +4163,7 @@ begin
         if (!Number.isFinite(serverTimestamp)) {
           throw new Error('Supabase вернул некорректную метку обновления комнаты.');
         }
-        if (serverTimestamp > lastRemoteUpdatedAt && !cloudBusy) {
+        if (serverTimestamp && serverTimestamp > lastRemoteUpdatedAt && !cloudBusy) {
           cloudSyncNow(false);
         }
       } catch (err) {
@@ -4227,7 +4227,7 @@ begin
       const room = roomBase + '-' + roomToken.slice(0, 32);
       clearRoomState();
       cloudConfig = { url, key, room, roomToken, enabled: true, allowCreate: true };
-      lastRemoteUpdatedAt = 0;
+      lastRemoteUpdatedAt = '';
       document.getElementById('sbRoom').value = room;
       saveCloudConfig();
       startCloudPolling();
