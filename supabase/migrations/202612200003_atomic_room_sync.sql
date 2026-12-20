@@ -74,8 +74,12 @@ declare
   v_items jsonb;
   v_deleted jsonb;
   v_profiles jsonb;
+  v_profiles_field_ts jsonb := '{}'::jsonb;
   v_profiles_ts numeric;
   v_current_profiles_ts numeric;
+  v_profile text;
+  v_current_profile_ts numeric;
+  v_incoming_profile_ts numeric;
   v_categories jsonb;
   v_categories_ts numeric;
   v_current_categories_ts numeric;
@@ -183,26 +187,53 @@ begin
     when coalesce(item->>'updatedAt', '') ~ '^[0-9]+([.][0-9]+)?$' then (item->>'updatedAt')::numeric
     else 0 end;
 
-  -- Profiles are a single shared object, selected by their explicit edit timestamp.
+  -- Merge profile A and B independently, using legacy global timestamps as fallback.
   v_current_profiles_ts := case
     when coalesce(v_current->>'profilesUpdatedAt', '') ~ '^[0-9]+([.][0-9]+)?$'
       then (v_current->>'profilesUpdatedAt')::numeric else 0 end;
   v_profiles_ts := case
     when coalesce(p_data->>'profilesUpdatedAt', '') ~ '^[0-9]+([.][0-9]+)?$'
       then (p_data->>'profilesUpdatedAt')::numeric else 0 end;
-  if v_profiles_ts >= v_current_profiles_ts then
-    v_profiles := case
-      when jsonb_typeof(p_data->'profiles') = 'object' then p_data->'profiles'
-      when jsonb_typeof(v_current->'profiles') = 'object' then v_current->'profiles'
-      else '{}'::jsonb end;
-    v_profiles_ts := greatest(v_profiles_ts, v_current_profiles_ts);
-  else
-    v_profiles := case
-      when jsonb_typeof(v_current->'profiles') = 'object' then v_current->'profiles'
-      when jsonb_typeof(p_data->'profiles') = 'object' then p_data->'profiles'
-      else '{}'::jsonb end;
-    v_profiles_ts := v_current_profiles_ts;
-  end if;
+  foreach v_profile in array array['A', 'B'] loop
+    v_current_profile_ts := v_current_profiles_ts;
+    v_incoming_profile_ts := v_profiles_ts;
+
+    if coalesce(v_current->'profilesFieldUpdatedAt'->>v_profile, '') ~ '^[0-9]+([.][0-9]+)?$' then
+      v_current_profile_ts := (v_current->'profilesFieldUpdatedAt'->>v_profile)::numeric;
+    end if;
+    if coalesce(p_data->'profilesFieldUpdatedAt'->>v_profile, '') ~ '^[0-9]+([.][0-9]+)?$' then
+      v_incoming_profile_ts := (p_data->'profilesFieldUpdatedAt'->>v_profile)::numeric;
+    end if;
+
+    if v_incoming_profile_ts >= v_current_profile_ts
+       and jsonb_typeof(p_data->'profiles') = 'object'
+       and p_data->'profiles' ? v_profile then
+      v_profiles := jsonb_set(
+        coalesce(v_profiles, '{}'::jsonb),
+        array[v_profile],
+        p_data->'profiles'->v_profile,
+        true
+      );
+    elsif jsonb_typeof(v_current->'profiles') = 'object'
+       and v_current->'profiles' ? v_profile then
+      v_profiles := jsonb_set(
+        coalesce(v_profiles, '{}'::jsonb),
+        array[v_profile],
+        v_current->'profiles'->v_profile,
+        true
+      );
+    else
+      v_profiles := jsonb_set(coalesce(v_profiles, '{}'::jsonb), array[v_profile], '{}'::jsonb, true);
+    end if;
+
+    v_profiles_field_ts := jsonb_set(
+      v_profiles_field_ts,
+      array[v_profile],
+      to_jsonb(greatest(v_current_profile_ts, v_incoming_profile_ts)),
+      true
+    );
+    v_profiles_ts := greatest(v_profiles_ts, v_current_profile_ts, v_incoming_profile_ts);
+  end loop;
 
   -- Merge categories by key, keeping additions from both devices.
   v_current_categories_ts := case
@@ -227,6 +258,7 @@ begin
   v_merged := jsonb_set(v_merged, '{deletedIds}', v_deleted, true);
   v_merged := jsonb_set(v_merged, '{profiles}', v_profiles, true);
   v_merged := jsonb_set(v_merged, '{profilesUpdatedAt}', to_jsonb(v_profiles_ts), true);
+  v_merged := jsonb_set(v_merged, '{profilesFieldUpdatedAt}', v_profiles_field_ts, true);
   v_merged := jsonb_set(v_merged, '{categories}', v_categories, true);
   v_merged := jsonb_set(v_merged, '{categoriesUpdatedAt}', to_jsonb(v_categories_ts), true);
 
