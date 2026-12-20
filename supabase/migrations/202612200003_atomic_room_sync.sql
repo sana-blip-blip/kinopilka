@@ -73,6 +73,7 @@ declare
   v_current jsonb;
   v_items jsonb;
   v_deleted jsonb;
+  v_deleted_categories jsonb;
   v_profiles jsonb;
   v_profiles_field_ts jsonb := '{}'::jsonb;
   v_profiles_ts numeric;
@@ -99,6 +100,7 @@ begin
        then jsonb_array_length(p_data->'items') > 5000 else true end
      or octet_length(p_data::text) > 32000000
      or (p_data ? 'deletedIds' and p_data->'deletedIds' <> 'null'::jsonb and jsonb_typeof(p_data->'deletedIds') <> 'object')
+     or (p_data ? 'deletedCategories' and p_data->'deletedCategories' <> 'null'::jsonb and jsonb_typeof(p_data->'deletedCategories') <> 'object')
      or (p_data ? 'profiles' and p_data->'profiles' <> 'null'::jsonb and jsonb_typeof(p_data->'profiles') <> 'object')
      or (p_data ? 'categories' and p_data->'categories' <> 'null'::jsonb and jsonb_typeof(p_data->'categories') <> 'object') then
     raise exception 'room_sync_payload_invalid' using errcode = '22023';
@@ -154,6 +156,33 @@ begin
     where item_id ~ '^[A-Za-z0-9_-]{1,100}$'
     group by item_id
   ) merged_tombstones;
+
+  -- Category tombstones prevent an offline device from restoring a deleted category.
+  with tombstones as (
+    select key as category_id,
+      case when value #>> '{}' ~ '^[0-9]+([.][0-9]+)?$'
+        then (value #>> '{}')::numeric else 0 end as deleted_at
+    from jsonb_each(
+      case when jsonb_typeof(v_current->'deletedCategories') = 'object'
+        then v_current->'deletedCategories' else '{}'::jsonb end
+    )
+    union all
+    select key as category_id,
+      case when value #>> '{}' ~ '^[0-9]+([.][0-9]+)?$'
+        then (value #>> '{}')::numeric else 0 end as deleted_at
+    from jsonb_each(
+      case when jsonb_typeof(p_data->'deletedCategories') = 'object'
+        then p_data->'deletedCategories' else '{}'::jsonb end
+    )
+  )
+  select coalesce(jsonb_object_agg(category_id, max_deleted_at), '{}'::jsonb)
+  into v_deleted_categories
+  from (
+    select category_id, max(deleted_at) as max_deleted_at
+    from tombstones
+    where category_id ~ '^[A-Za-z0-9_-]{1,48}$'
+    group by category_id
+  ) merged_category_tombstones;
 
   -- Merge individual fields, so e.g. ratingA and ratingB can be updated by
   -- different devices without one whole-card snapshot overwriting the other.
@@ -250,10 +279,15 @@ begin
       || (case when jsonb_typeof(v_current->'categories') = 'object' then v_current->'categories' else '{}'::jsonb end);
   end if;
   v_categories_ts := greatest(v_categories_ts, v_current_categories_ts);
+  select coalesce(jsonb_object_agg(key, value), '{}'::jsonb)
+  into v_categories
+  from jsonb_each(v_categories)
+  where not (v_deleted_categories ? key);
 
   v_merged := v_current || p_data;
   v_merged := jsonb_set(v_merged, '{items}', v_items, true);
   v_merged := jsonb_set(v_merged, '{deletedIds}', v_deleted, true);
+  v_merged := jsonb_set(v_merged, '{deletedCategories}', v_deleted_categories, true);
   v_merged := jsonb_set(v_merged, '{profiles}', v_profiles, true);
   v_merged := jsonb_set(v_merged, '{profilesUpdatedAt}', to_jsonb(v_profiles_ts), true);
   v_merged := jsonb_set(v_merged, '{profilesFieldUpdatedAt}', v_profiles_field_ts, true);
