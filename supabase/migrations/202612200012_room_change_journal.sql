@@ -13,6 +13,7 @@ create table if not exists public.kinopolka_room_changes (
 );
 
 revoke all on table public.kinopolka_room_changes from public, anon, authenticated;
+alter table public.kinopolka_room_changes enable row level security;
 
 -- Keep legacy clients compatible after delta migrations are installed.
 -- The old RPC name becomes a journal-aware wrapper; the original atomic merge
