@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
@@ -70,3 +71,58 @@ assert.ok(scriptBodies.length > 0, 'expected inline JavaScript blocks');
 console.log(`AI enrichment source contract: passed (${scriptBodies.length} inline blocks found)`);
 
 assert.ok(!html.includes('function getSupabaseClient('), 'unused Supabase client wrapper must stay removed');
+const helperStart = html.indexOf('function mergeAiEnrichmentIntoItem(');
+const helperEnd = html.indexOf('async function acceptAiDraft(', helperStart);
+assert.ok(helperStart >= 0 && helperEnd > helperStart, 'enrichment merge helper must exist');
+const helperSource = html.slice(helperStart, helperEnd);
+const sandbox = {
+  cleanText: (value, limit) => String(value || '').trim().slice(0, limit),
+  safePoster: value => /^https:\\/\\//.test(String(value)) ? String(value) : '',
+};
+runInNewContext(helperSource + '\\nthis.mergeAiEnrichmentIntoItem = mergeAiEnrichmentIntoItem;', sandbox);
+
+const concurrentEdit = {
+  id: 'existing-1',
+  title: 'User title',
+  category: 'movie',
+  description: 'Description edited by user while model was running',
+  duration: '',
+  poster: 'data:image/png;base64,LOCAL_POSTER',
+  note: 'My personal note',
+  updatedAt: 10,
+  _fieldUpdatedAt: { description: 10 },
+};
+const merged = sandbox.mergeAiEnrichmentIntoItem(concurrentEdit, {
+  title: 'Model title must be ignored',
+  category: 'series',
+  description: 'Model description must be ignored',
+  duration: '124 мин',
+  poster_url: 'https://example.com/poster.jpg',
+  release_year: 2020,
+}, 20);
+assert.equal(merged.item.title, 'User title');
+assert.equal(merged.item.category, 'movie');
+assert.equal(merged.item.description, concurrentEdit.description);
+assert.equal(merged.item.duration, '124 мин');
+assert.equal(merged.item.poster, concurrentEdit.poster);
+assert.equal(merged.item.note, 'My personal note');
+assert.deepEqual([...merged.changedFields], ['duration']);
+
+const emptyCard = {
+  id: 'existing-2', title: 'Existing', category: 'movie',
+  description: '', duration: '', poster: '', note: '',
+  updatedAt: 1, _fieldUpdatedAt: {},
+};
+const filled = sandbox.mergeAiEnrichmentIntoItem(emptyCard, {
+  description: 'New description',
+  duration: '90 мин',
+  poster_url: 'https://example.com/cover.jpg',
+  release_year: 2019,
+}, 30);
+assert.equal(filled.item.description, 'New description');
+assert.equal(filled.item.duration, '90 мин');
+assert.equal(filled.item.poster, 'https://example.com/cover.jpg');
+assert.equal(filled.item.note, 'Год выпуска: 2019');
+assert.equal(filled.changedFields.length, 4);
+console.log('AI enrichment merge behavior: passed');
+
