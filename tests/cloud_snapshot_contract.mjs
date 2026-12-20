@@ -26,6 +26,7 @@ const sandbox = {
   ITEM_SYNC_FIELDS: ['title', 'status', 'ratingA', 'ratingB', 'poster', 'note'],
   CLOUD_POSTER_ACK_KEY: 'test-field-ack',
   cloudConfig: { room: 'room-a' },
+  cloudRoomStoreId: () => 'room-a',
   cloudPosterAck: {
     'room-a': {
       legacy: 10,
