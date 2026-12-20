@@ -3186,13 +3186,20 @@ begin
         if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string') return raw;
         const current = localById.get(raw.id);
         if (!current) return raw;
+        const fieldTimes = { ...(current._fieldUpdatedAt || {}) };
+        for (const field of ITEM_SYNC_FIELDS) {
+          if (Object.prototype.hasOwnProperty.call(raw, field)
+              && raw._fieldUpdatedAt
+              && Object.prototype.hasOwnProperty.call(raw._fieldUpdatedAt, field)) {
+            fieldTimes[field] = raw._fieldUpdatedAt[field];
+          }
+        }
         return {
           ...current,
           ...raw,
-          _fieldUpdatedAt: {
-            ...(current._fieldUpdatedAt || {}),
-            ...(raw._fieldUpdatedAt || {}),
-          },
+          // A delta carries a full timestamp map for the SQL merge, but only
+          // timestamps of included fields are authoritative for client patching.
+          _fieldUpdatedAt: fieldTimes,
         };
       });
       return expanded;
