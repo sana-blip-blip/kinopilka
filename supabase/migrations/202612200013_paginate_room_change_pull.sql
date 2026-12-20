@@ -78,3 +78,6 @@ grant execute on function public.kinopolka_pull_room_changes(text, bigint, integ
 
 comment on function public.kinopolka_pull_room_changes(text, bigint, integer) is
   'Token-validated paginated room journal read; each response is bounded to at most 500 entries.';
+
+-- Refresh PostgREST's function cache after installing the new RPC signature.
+notify pgrst, 'reload schema';
