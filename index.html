@@ -719,6 +719,13 @@
   <div id="toastContainer" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[70] flex flex-col gap-2 items-center pointer-events-none"></div>
 
   <script>
+    // Fields tracked independently by the cloud delta-sync protocol.
+    const ITEM_SYNC_FIELDS = Object.freeze([
+      'title', 'category', 'status', 'duration', 'epCurrent', 'epTotal',
+      'ratingA', 'ratingB', 'commentA', 'commentB', 'poster',
+      'description', 'note',
+    ]);
+
     const STORAGE_KEY = 'kinopolka_couple_tracker_v1';
 
     const DEFAULT_CATEGORIES = {
