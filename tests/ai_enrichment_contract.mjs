@@ -69,4 +69,4 @@ const scriptBodies = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>
 assert.ok(scriptBodies.length > 0, 'expected inline JavaScript blocks');
 console.log(`AI enrichment source contract: passed (${scriptBodies.length} inline blocks found)`);
 
-assert.doesNotMatch(html, /function getSupabaseClient\\s*\\(/, 'unused Supabase client wrapper must stay removed');
+assert.ok(!html.includes('function getSupabaseClient('), 'unused Supabase client wrapper must stay removed');
