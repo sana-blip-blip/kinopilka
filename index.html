@@ -2720,7 +2720,7 @@ revoke all on table public.kinopolka_rooms
   from public, anon, authenticated;
 
 grant usage on schema public to anon;
-grant select on table public.kinopolka_rooms to anon;
+revoke select on table public.kinopolka_rooms from public, anon, authenticated;
 
 alter table public.kinopolka_rooms
   enable row level security;
