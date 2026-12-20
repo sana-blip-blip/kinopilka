@@ -1,27 +1,31 @@
-name: Local agent tests
+name: Kinopolka checks
 
 on:
   push:
     branches:
-      - feature/ai-queue-protocol
+      - main
     paths:
-      - 'local-agent/**'
       - 'index.html'
+      - 'tests/**'
       - 'supabase/migrations/**'
-      - '.github/workflows/local-agent-tests.yml'
+      - 'docs/**'
+      - 'README.md'
+      - '.github/workflows/**'
   pull_request:
     paths:
-      - 'local-agent/**'
       - 'index.html'
+      - 'tests/**'
       - 'supabase/migrations/**'
-      - '.github/workflows/local-agent-tests.yml'
+      - 'docs/**'
+      - 'README.md'
+      - '.github/workflows/**'
 
 concurrency:
-  group: local-agent-${{ github.event.pull_request.number || github.ref }}
+  group: kinopolka-checks-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 
 jobs:
-  test:
+  checks:
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -36,32 +40,16 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-    strategy:
-      matrix:
-        python-version: ['3.11', '3.12']
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: ${{ matrix.python-version }}
-      - name: Install package and tests
-        run: python -m pip install -e './local-agent[dev]'
-      - name: Run Python tests
-        run: pytest -q local-agent/tests -k 'not queue_migration_smoke'
-      - name: Check website inline JavaScript syntax
-        run: |
-          python - <<'PY'
-          import re
-          from pathlib import Path
-          html = Path("index.html").read_text(encoding="utf-8")
-          scripts = re.findall(r"<script(?:\s[^>]*)?>([\s\S]*?)</script>", html, re.IGNORECASE)
-          inline = [script for script in scripts if script.strip()]
-          if not inline:
-              raise SystemExit("No inline JavaScript block found")
-          Path("/tmp/kinopolka-inline.js").write_text(inline[-1], encoding="utf-8")
-          PY
-          node --check /tmp/kinopolka-inline.js
-      - name: Apply queue migration and test RLS/leases
+          node-version: '22'
+      - name: Check every inline JavaScript block
+        run: node tests/check_inline_scripts.mjs
+      - name: Check AI enrichment source contract
+        run: node tests/ai_enrichment_contract.mjs
+      - name: Apply every SQL migration in filename order
         env:
           PGPASSWORD: postgres
         run: |
@@ -75,5 +63,11 @@ jobs:
             updated_at timestamptz not null default now()
           );
           SQL
-          psql -h localhost -U postgres -d kinopolka_test -v ON_ERROR_STOP=1 -f supabase/migrations/202612190001_ai_queue.sql
-          psql -h localhost -U postgres -d kinopolka_test -v ON_ERROR_STOP=1 -f local-agent/tests/queue_migration_smoke.sql
+          for migration in supabase/migrations/*.sql; do
+            echo "Applying $migration"
+            psql -h localhost -U postgres -d kinopolka_test -v ON_ERROR_STOP=1 -f "$migration"
+          done
+      - name: Test AI queue, fallback, lease and room-token isolation
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d kinopolka_test -v ON_ERROR_STOP=1 -f tests/ai_queue_migration_smoke.sql
