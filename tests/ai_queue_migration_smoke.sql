@@ -36,6 +36,39 @@ begin
 end
 $room_access_test$;
 
+-- Reject malformed and oversized room payloads before changing stored data.
+do $payload_validation_test$
+declare
+  v_rejected boolean := false;
+  v_large_items jsonb;
+begin
+  begin
+    perform public.kinopolka_sync_room('ci-room', '{"items":"not-an-array"}'::jsonb, false);
+  exception when invalid_parameter_value then
+    v_rejected := true;
+  end;
+  if not v_rejected then
+    raise exception 'room RPC accepted a non-array items payload';
+  end if;
+
+  select jsonb_agg(to_jsonb(n)) into v_large_items
+  from generate_series(1, 5001) as values(n);
+  v_rejected := false;
+  begin
+    perform public.kinopolka_sync_room(
+      'ci-room',
+      jsonb_build_object('items', v_large_items),
+      false
+    );
+  exception when invalid_parameter_value then
+    v_rejected := true;
+  end;
+  if not v_rejected then
+    raise exception 'room RPC accepted more than 5000 items';
+  end if;
+end
+$payload_validation_test$;
+
 insert into public.kinopolka_ai_room_settings(room_id, primary_provider, fallback_providers)
 values ('ci-room', 'gigachat', array['ollama'])
 on conflict (room_id) do update
