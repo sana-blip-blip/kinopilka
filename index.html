@@ -4159,11 +4159,13 @@ begin
           throw new Error(`Проверка изменений HTTP ${response.status}: ${detail.slice(0, 180)}`);
         }
         const head = await response.json();
-        const serverTimestamp = Date.parse(head && head.updated_at ? head.updated_at : '');
-        if (!Number.isFinite(serverTimestamp)) {
+        const serverTimestamp = String(head && head.updated_at ? head.updated_at : '');
+        if (!Number.isFinite(Date.parse(serverTimestamp))) {
           throw new Error('Supabase вернул некорректную метку обновления комнаты.');
         }
-        if (serverTimestamp && serverTimestamp > lastRemoteUpdatedAt && !cloudBusy) {
+        // Compare the ISO strings so PostgreSQL microseconds are not truncated
+        // to milliseconds by JavaScript Date.parse().
+        if (serverTimestamp > lastRemoteUpdatedAt && !cloudBusy) {
           cloudSyncNow(false);
         }
       } catch (err) {
