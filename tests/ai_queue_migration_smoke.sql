@@ -72,10 +72,18 @@ begin
     raise exception 'replayed change_id allocated another revision';
   end if;
 
+  perform public.kinopolka_sync_room_delta(
+    'ci-room',
+    '{"items":[{"id":"delta-check-2","title":"Second delta","updatedAt":31,"_fieldUpdatedAt":{"title":31}}]}'::jsonb,
+    '22222222-2222-4222-8222-222222222222',
+    v_revision,
+    false
+  );
+
   v_pull := public.kinopolka_pull_room_changes('ci-room', v_revision - 1, 1);
   if (v_pull->>'revision')::bigint <> v_revision
      or (v_pull->>'next_revision')::bigint <> v_revision
-     or v_pull->>'has_more' <> 'false'
+     or v_pull->>'has_more' <> 'true'
      or jsonb_array_length(v_pull->'changes') <> 1
      or v_pull->'changes'->0->'changes'->'items'->0->>'id' <> 'delta-check' then
     raise exception 'paginated delta pull did not return the ordered journal entry: %', v_pull;
