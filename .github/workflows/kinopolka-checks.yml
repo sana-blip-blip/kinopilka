@@ -59,3 +59,7 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d kinopolka_test -v ON_ERROR_STOP=1 -f tests/ai_queue_migration_smoke.sql
+      - name: Test concurrent two-device room synchronization
+        env:
+          PGPASSWORD: postgres
+        run: bash tests/room_sync_concurrency.sh
