@@ -2923,6 +2923,8 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
       const job = Array.isArray(claimed) ? claimed[0] : claimed;
       if (!job) return false;
       const jobId = typeof job.job_id === 'string' ? job.job_id : '';
+      let leaseLost = false;
+      let heartbeat = null;
       try {
         if (!/^[a-f0-9-]{36}$/i.test(jobId) || job.assigned_provider !== 'ollama') throw new Error('Очередь вернула некорректное задание.');
         const title = typeof job.title === 'string' ? job.title.trim() : '';
@@ -2932,9 +2934,8 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
         }
         const sourceUrl = job.source_url ? validatePublicMetadataUrl(job.source_url) : null;
         const categories = await loadBrowserRoomCategories();
-        let leaseLost = false;
         let heartbeatBusy = false;
-        const heartbeat = setInterval(async () => {
+        heartbeat = setInterval(async () => {
           if (heartbeatBusy || leaseLost) return;
           heartbeatBusy = true;
           try {
@@ -2974,7 +2975,7 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
         if (completed !== true) throw new Error('Сервер не принял черновик.');
         setOllamaBrowserStatus('Черновик готов: «' + draft.title + '». Он ждёт подтверждения в очереди.', 'success');
         await refreshAiJobs().catch(() => {});
-        } finally { clearInterval(heartbeat); }
+        } finally { if (heartbeat) clearInterval(heartbeat); }
       } catch (err) {
         if (!leaseLost) try {
           await aiQueueRequest('rpc/kinopolka_fail_ai_job', {
