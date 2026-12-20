@@ -3085,6 +3085,139 @@ begin
 
     let cloudPosterAck = loadCloudPosterAck();
 
+    const CLOUD_REVISION_KEY = 'kinopolka_cloud_revision_v1';
+    const CLOUD_SYNC_ACK_KEY = 'kinopolka_cloud_sync_ack_v1';
+    const CLOUD_PENDING_KEY = 'kinopolka_cloud_pending_v1';
+    let cloudDeltaMode = 'unknown';
+
+    function readRoomStore(key) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key) || '{}');
+        return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+      } catch { return {}; }
+    }
+
+    let cloudRevisionByRoom = readRoomStore(CLOUD_REVISION_KEY);
+    let cloudSyncAckByRoom = readRoomStore(CLOUD_SYNC_ACK_KEY);
+    let cloudPendingByRoom = readRoomStore(CLOUD_PENDING_KEY);
+
+    function persistRoomStore(key, value) {
+      try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+    }
+
+    function getCloudRevision() {
+      const value = cloudRevisionByRoom[cloudConfig.room];
+      return Number.isSafeInteger(Number(value)) && Number(value) >= 0 ? Number(value) : null;
+    }
+
+    function setCloudRevision(value) {
+      const revision = Number(value);
+      if (!Number.isSafeInteger(revision) || revision < 0) throw new Error('Supabase вернул некорректную revision.');
+      cloudRevisionByRoom[cloudConfig.room] = revision;
+      persistRoomStore(CLOUD_REVISION_KEY, cloudRevisionByRoom);
+    }
+
+    function buildCloudDeltaPayload() {
+      const roomAck = cloudSyncAckByRoom[cloudConfig.room] || {};
+      const items = buildCloudSnapshotItems();
+      const payload = { items };
+      const profileTimes = state.profilesFieldUpdatedAt || { A: 0, B: 0 };
+      const profileChanged = ['A', 'B'].some(profile =>
+        Number(profileTimes[profile] || 0) > Number((roomAck.profilesFieldUpdatedAt || {})[profile] || 0)
+      );
+      if (profileChanged) {
+        payload.profiles = state.profiles;
+        payload.profilesUpdatedAt = state.profilesUpdatedAt || 0;
+        payload.profilesFieldUpdatedAt = profileTimes;
+      }
+      if (Number(state.categoriesUpdatedAt || 0) > Number(roomAck.categoriesUpdatedAt || 0)) {
+        payload.categories = getCategories();
+        payload.categoriesUpdatedAt = state.categoriesUpdatedAt || 0;
+      }
+      const deletedIds = state.deletedIds || {};
+      const deletedCategories = state.deletedCategories || {};
+      if (JSON.stringify(deletedIds) !== JSON.stringify(roomAck.deletedIds || {})) payload.deletedIds = deletedIds;
+      if (JSON.stringify(deletedCategories) !== JSON.stringify(roomAck.deletedCategories || {})) payload.deletedCategories = deletedCategories;
+      const hasChanges = items.length > 0 || profileChanged
+        || Object.prototype.hasOwnProperty.call(payload, 'categories')
+        || Object.prototype.hasOwnProperty.call(payload, 'deletedIds')
+        || Object.prototype.hasOwnProperty.call(payload, 'deletedCategories');
+      return { payload, hasChanges };
+    }
+
+    function acknowledgeCloudDeltaPayload(payload) {
+      const roomAck = cloudSyncAckByRoom[cloudConfig.room] || {};
+      const itemAck = cloudPosterAck[cloudConfig.room] || {};
+      for (const item of Array.isArray(payload.items) ? payload.items : []) {
+        if (!item || typeof item.id !== 'string') continue;
+        const next = itemAck[item.id] && typeof itemAck[item.id] === 'object' ? { ...itemAck[item.id] } : {};
+        for (const field of ITEM_SYNC_FIELDS) {
+          if (Object.prototype.hasOwnProperty.call(item, field)) {
+            next[field] = itemFieldTimestamp(item, field);
+          }
+        }
+        itemAck[item.id] = next;
+      }
+      cloudPosterAck[cloudConfig.room] = itemAck;
+      try { localStorage.setItem(CLOUD_POSTER_ACK_KEY, JSON.stringify(cloudPosterAck)); } catch {}
+      const profileTimes = payload.profilesFieldUpdatedAt || {};
+      roomAck.profilesFieldUpdatedAt = {
+        ...(roomAck.profilesFieldUpdatedAt || {}),
+        ...(payload.profiles ? profileTimes : {}),
+      };
+      if (Object.prototype.hasOwnProperty.call(payload, 'categories')) {
+        roomAck.categoriesUpdatedAt = Number(payload.categoriesUpdatedAt) || 0;
+      }
+      if (Object.prototype.hasOwnProperty.call(payload, 'deletedIds')) roomAck.deletedIds = payload.deletedIds;
+      if (Object.prototype.hasOwnProperty.call(payload, 'deletedCategories')) roomAck.deletedCategories = payload.deletedCategories;
+      cloudSyncAckByRoom[cloudConfig.room] = roomAck;
+      persistRoomStore(CLOUD_SYNC_ACK_KEY, cloudSyncAckByRoom);
+    }
+
+    function expandCloudJournalPayload(payload) {
+      const source = payload && typeof payload === 'object' ? payload : {};
+      const expanded = { ...source };
+      const localById = new Map(state.items.map(item => [item.id, item]));
+      expanded.items = (Array.isArray(source.items) ? source.items : []).map(raw => {
+        if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string') return raw;
+        const current = localById.get(raw.id);
+        if (!current) return raw;
+        return {
+          ...current,
+          ...raw,
+          _fieldUpdatedAt: {
+            ...(current._fieldUpdatedAt || {}),
+            ...(raw._fieldUpdatedAt || {}),
+          },
+        };
+      });
+      return expanded;
+    }
+
+    function applyCloudJournalPage(entries) {
+      for (const entry of Array.isArray(entries) ? entries : []) {
+        const payload = expandCloudJournalPayload(entry && entry.changes);
+        if (!Array.isArray(payload.items)) payload.items = [];
+        const missingPartial = payload.items.some(item =>
+          item && typeof item.id === 'string'
+          && !state.items.some(current => current.id === item.id)
+          && !String(item.title || '').trim()
+        );
+        if (missingPartial) throw new Error('В журнале найдено частичное изменение неизвестной карточки; требуется полная повторная загрузка комнаты.');
+        mergeRemoteData(payload);
+      }
+    }
+
+    function makeCloudChangeId() {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+      const bytes = new Uint8Array(16);
+      window.crypto.getRandomValues(bytes);
+      bytes[6] = (bytes[6] & 15) | 64;
+      bytes[8] = (bytes[8] & 63) | 128;
+      const hex = Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
+      return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20);
+    }
+
     function isCurrentCloudContext(context) {
       return Boolean(
         context
@@ -4113,7 +4246,7 @@ begin
       return h;
     }
 
-    async function cloudSyncNow(showSuccessToast = false) {
+    async function cloudSyncLegacyNow(showSuccessToast = false) {
       if (!cloudConfig.enabled || !cloudConfig.url || !cloudConfig.key || !cloudConfig.room) return;
       if (cloudBusy) {
         cloudSyncPending = true;
@@ -4208,6 +4341,159 @@ begin
           cloudPushTimer = setTimeout(() => {
             cloudPushTimer = null;
             cloudSyncNow(false);
+          }, 250);
+        }
+      }
+    }
+
+    async function cloudSyncNow(showSuccessToast = false, pushLocal = true) {
+      if (cloudDeltaMode === 'legacy') return cloudSyncLegacyNow(showSuccessToast);
+      if (!cloudConfig.enabled || !cloudConfig.url || !cloudConfig.key || !cloudConfig.room) return;
+      if (cloudBusy) {
+        cloudSyncPending = cloudSyncPending || pushLocal;
+        return;
+      }
+      if (!normalizeSupabaseUrl(cloudConfig.url) || !isAllowedSupabaseKey(cloudConfig.key) || !isValidRoomToken(cloudConfig.roomToken)) {
+        cloudStatus = { state: 'error', message: 'Неверный URL, ключ или токен комнаты. Разрешён только Publishable/anon ключ.', lastSync: null };
+        updateCloudUI();
+        return;
+      }
+
+      const syncContext = {
+        epoch: cloudConfigEpoch, url: cloudConfig.url, room: cloudConfig.room,
+        roomToken: cloudConfig.roomToken, allowCreate: Boolean(cloudConfig.allowCreate),
+      };
+      cloudBusy = true;
+      cloudStatus = { ...cloudStatus, state: 'syncing' };
+      updateCloudUI();
+      try {
+        let cursor = getCloudRevision();
+        if (cursor === null) {
+          // Existing rooms are bootstrapped by a read-only-in-effect empty merge.
+          // New rooms send their current local state exactly once.
+          const initialPayload = syncContext.allowCreate
+            ? {
+                profiles: state.profiles, profilesUpdatedAt: state.profilesUpdatedAt || 0,
+                profilesFieldUpdatedAt: state.profilesFieldUpdatedAt || { A: 0, B: 0 },
+                categories: getCategories(), categoriesUpdatedAt: state.categoriesUpdatedAt || 0,
+                items: state.items, deletedIds: state.deletedIds || {},
+                deletedCategories: state.deletedCategories || {},
+              }
+            : { items: [] };
+          const initialResponse = await fetch(`${syncContext.url}/rest/v1/rpc/kinopolka_sync_room_delta`, {
+            method: 'POST',
+            headers: sbHeaders({ 'Accept': 'application/json' }),
+            body: JSON.stringify({
+              p_room_id: syncContext.room, p_data: initialPayload,
+              p_change_id: makeCloudChangeId(), p_since_revision: null,
+              p_create_if_missing: syncContext.allowCreate,
+            }),
+          });
+          if (initialResponse.status === 404) throw Object.assign(new Error('delta RPC unavailable'), { deltaUnavailable: true });
+          if (!initialResponse.ok) throw new Error(`Начальная загрузка комнаты HTTP ${initialResponse.status}: ${(await initialResponse.text()).slice(0, 220)}`);
+          const initial = await initialResponse.json();
+          if (!isCurrentCloudContext(syncContext)) return;
+          if (!initial || !initial.data || !Array.isArray(initial.data.items)) throw new Error('Supabase не вернул начальный снимок комнаты.');
+          const changed = mergeRemoteData(initial.data);
+          if (changed) renderAll();
+          acknowledgeCloudPosters(initial.data.items);
+          setCloudRevision(initial.revision);
+          cloudSyncAckByRoom[syncContext.room] = {
+            profilesFieldUpdatedAt: initial.data.profilesFieldUpdatedAt || {},
+            categoriesUpdatedAt: Number(initial.data.categoriesUpdatedAt) || 0,
+            deletedIds: initial.data.deletedIds || {},
+            deletedCategories: initial.data.deletedCategories || {},
+          };
+          persistRoomStore(CLOUD_SYNC_ACK_KEY, cloudSyncAckByRoom);
+          saveState(true);
+          if (syncContext.allowCreate) {
+            cloudConfig.allowCreate = false;
+            saveCloudConfig();
+          }
+          cursor = getCloudRevision();
+        } else if (pushLocal) {
+          let pending = cloudPendingByRoom[syncContext.room];
+          if (!pending) {
+            const built = buildCloudDeltaPayload();
+            if (built.hasChanges) {
+              pending = { id: makeCloudChangeId(), payload: built.payload };
+              cloudPendingByRoom[syncContext.room] = pending;
+              persistRoomStore(CLOUD_PENDING_KEY, cloudPendingByRoom);
+            }
+          }
+          if (pending) {
+            const pushResponse = await fetch(`${syncContext.url}/rest/v1/rpc/kinopolka_sync_room_delta`, {
+              method: 'POST',
+              headers: sbHeaders({ 'Accept': 'application/json' }),
+              body: JSON.stringify({
+                p_room_id: syncContext.room, p_data: pending.payload,
+                p_change_id: pending.id, p_since_revision: cursor,
+                p_create_if_missing: false,
+              }),
+            });
+            if (pushResponse.status === 404) throw Object.assign(new Error('delta RPC unavailable'), { deltaUnavailable: true });
+            if (!pushResponse.ok) throw new Error(`Отправка изменений HTTP ${pushResponse.status}: ${(await pushResponse.text()).slice(0, 220)}`);
+            const pushResult = await pushResponse.json();
+            if (!isCurrentCloudContext(syncContext)) return;
+            acknowledgeCloudDeltaPayload(pending.payload);
+            delete cloudPendingByRoom[syncContext.room];
+            persistRoomStore(CLOUD_PENDING_KEY, cloudPendingByRoom);
+            if (Number.isSafeInteger(Number(pushResult.revision))) lastRemoteUpdatedAt = String(pushResult.updated_at || lastRemoteUpdatedAt);
+          }
+        }
+
+        // Pull journal pages in order. Cursor advances only after a page is applied.
+        let hasMore = true;
+        while (hasMore) {
+          const pullResponse = await fetch(`${syncContext.url}/rest/v1/rpc/kinopolka_pull_room_changes`, {
+            method: 'POST',
+            headers: sbHeaders({ 'Accept': 'application/json' }),
+            body: JSON.stringify({ p_room_id: syncContext.room, p_since_revision: cursor, p_limit: 250 }),
+          });
+          if (pullResponse.status === 404) throw Object.assign(new Error('paginated pull RPC unavailable'), { deltaUnavailable: true });
+          if (!pullResponse.ok) throw new Error(`Получение изменений HTTP ${pullResponse.status}: ${(await pullResponse.text()).slice(0, 220)}`);
+          const page = await pullResponse.json();
+          if (!isCurrentCloudContext(syncContext)) return;
+          if (!page || !Array.isArray(page.changes) || !Number.isSafeInteger(Number(page.next_revision))) {
+            throw new Error('Supabase вернул некорректную страницу журнала изменений.');
+          }
+          applyCloudJournalPage(page.changes);
+          const nextRevision = Number(page.next_revision);
+          if (nextRevision < cursor || (page.changes.length && nextRevision === cursor)) {
+            throw new Error('Нарушен порядок revision в журнале изменений.');
+          }
+          cursor = nextRevision;
+          setCloudRevision(cursor);
+          hasMore = page.has_more === true;
+          if (hasMore && !page.changes.length) throw new Error('Журнал сообщил о следующей странице без изменений.');
+          if (page.updated_at) lastRemoteUpdatedAt = String(page.updated_at);
+        }
+        saveState(true);
+        cloudDeltaMode = 'enabled';
+        const nowTime = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        cloudStatus = { state: 'online', message: `Синхронизировано в ${nowTime} · комната «${cloudConfig.room}»`, lastSync: Date.now() };
+        updateCloudUI();
+        if (showSuccessToast) showToast('Облако синхронизировано!');
+      } catch (err) {
+        if (!isCurrentCloudContext(syncContext)) return;
+        if (err && err.deltaUnavailable) {
+          cloudDeltaMode = 'legacy';
+          cloudStatus = { state: 'offline', message: 'Сервер пока без delta-синхронизации. Используется совместимый режим.', lastSync: cloudStatus.lastSync };
+          updateCloudUI();
+          return cloudSyncLegacyNow(showSuccessToast);
+        }
+        cloudStatus = { state: 'error', message: `Ошибка Supabase: ${err && err.message ? err.message : 'неизвестная ошибка'}`, lastSync: cloudStatus.lastSync };
+        updateCloudUI();
+        if (showSuccessToast) showToast('Ошибка синхронизации с облаком', 'error');
+      } finally {
+        cloudBusy = false;
+        if (cloudSyncPending && cloudConfig.enabled) {
+          const shouldPush = cloudSyncPending;
+          cloudSyncPending = false;
+          if (cloudPushTimer) clearTimeout(cloudPushTimer);
+          cloudPushTimer = setTimeout(() => {
+            cloudPushTimer = null;
+            cloudSyncNow(false, shouldPush);
           }, 250);
         }
       }
