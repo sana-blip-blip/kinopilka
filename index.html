@@ -3488,7 +3488,8 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
           const mergedItem = mergeItemsByFieldTimestamp(cur, inc);
           const itemChanged = ITEM_SYNC_FIELDS.some(field =>
             JSON.stringify(mergedItem[field]) !== JSON.stringify(cur[field])
-          ) || mergedItem.updatedAt !== cur.updatedAt;
+          ) || mergedItem.updatedAt !== cur.updatedAt
+            || JSON.stringify(mergedItem._fieldUpdatedAt) !== JSON.stringify(cur._fieldUpdatedAt);
           if (itemChanged) {
             byId.set(inc.id, mergedItem);
             changed = true;
