@@ -26,6 +26,8 @@ assert.match(
   /create or replace function public\.kinopolka_room_head\(\s*p_room_id text\s*\)/,
   'copyable setup SQL must include the lightweight token-validated room probe'
 );
+assert.match(html, /async function checkCloudChanges\(\)/, 'client polling must use the lightweight room probe');
+assert.match(html, /rest\/v1\/rpc\/kinopolka_room_head/, 'client must call the lightweight room probe');
 
 const migration = readFileSync(
   new URL('../supabase/migrations/202612200009_revoke_room_table_select.sql', import.meta.url),
