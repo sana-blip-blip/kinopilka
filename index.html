@@ -1367,6 +1367,16 @@
 
     function renderItems() {
       const list = getFilteredItems();
+      const statusOrder = ['watching', 'planned', 'dropped', 'watched'];
+      const orderedList = list.slice().sort((a, b) => statusOrder.indexOf(a.status) - statusOrder.indexOf(b.status));
+      const renderStatusHeading = (item, index, table = false) => {
+        if (index > 0 && orderedList[index - 1].status === item.status) return '';
+        const status = STATUSES[item.status] || STATUSES.planned;
+        const count = orderedList.filter(entry => entry.status === item.status).length;
+        return table
+          ? `<tr class="bg-stone-100/80 dark:bg-zinc-800/80"><td colspan="8" class="px-4 py-2.5 text-xs font-bold text-stone-700 dark:text-zinc-200">${status.emoji} ${status.label} <span class="ml-1 text-stone-400 dark:text-zinc-500 font-medium">(${count})</span></td></tr>`
+          : `<div class="col-span-full flex items-center gap-2 pt-3 pb-1 text-sm font-bold text-stone-700 dark:text-zinc-200"><span>${status.emoji}</span><span>${status.label}</span><span class="text-[11px] font-medium text-stone-400 dark:text-zinc-500">(${count})</span><span class="h-px flex-1 bg-stone-200 dark:bg-zinc-800"></span></div>`;
+      };
       const container = document.getElementById('itemsContainer');
       const parts = [`Показано: ${list.length} из ${state.items.length}`];
       const incLabels = [
@@ -1414,12 +1424,13 @@
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-stone-100 dark:divide-zinc-800">
-                  ${list.map(item => {
+                  ${orderedList.map((item, index) => {
                     const cat = getCategoryMeta(item.category);
                     const st = STATUSES[item.status] || STATUSES.planned;
                     const avg = getAverage(item);
                     const diff = getDiff(item);
                     return `
+                      ${renderStatusHeading(item, index, true)}
                       <tr class="hover:bg-stone-50/80 dark:hover:bg-zinc-800/40 transition">
                         <td class="py-3 px-4 font-semibold text-stone-900 dark:text-zinc-100">
                           <div class="flex items-center gap-3">
@@ -1469,11 +1480,12 @@
       if (ui.view === 'cards_sm') {
         container.innerHTML = `
           <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5 sm:gap-3">
-            ${list.map(item => {
+            ${orderedList.map((item, index) => {
               const cat = getCategoryMeta(item.category);
               const st = STATUSES[item.status] || STATUSES.planned;
               const avg = getAverage(item);
               return `
+                ${renderStatusHeading(item, index)}
                 <article class="card-hover bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 rounded-xl overflow-hidden flex flex-col shadow-sm">
                   <div class="relative w-full aspect-[2/3] ${item.poster ? 'bg-stone-900/5 dark:bg-zinc-950' : 'bg-gradient-to-br from-stone-100 via-stone-50 to-violet-50/60 dark:from-zinc-800/80 dark:via-zinc-900 dark:to-violet-950/30'} overflow-hidden group">
                     ${item.poster ? `
@@ -1507,11 +1519,12 @@
       if (ui.view === 'tiles') {
         container.innerHTML = `
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
-            ${list.map(item => {
+            ${orderedList.map((item, index) => {
               const cat = getCategoryMeta(item.category);
               const st = STATUSES[item.status] || STATUSES.planned;
               const avg = getAverage(item);
               return `
+                ${renderStatusHeading(item, index)}
                 <article class="card-hover bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 rounded-2xl p-2.5 flex items-stretch gap-3 shadow-sm">
                   <div class="relative w-16 sm:w-[70px] aspect-[2/3] rounded-xl overflow-hidden shrink-0 ${item.poster ? 'bg-stone-100 dark:bg-zinc-800' : 'bg-gradient-to-br from-stone-100 to-violet-50/70 dark:from-zinc-800 dark:to-violet-950/30'} border border-stone-200/70 dark:border-zinc-700/60">
                     ${item.poster ? `
@@ -1557,7 +1570,7 @@
       const isMedium = ui.view === 'cards_md';
       container.innerHTML = `
         <div class="grid ${isMedium ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5'}">
-          ${list.map(item => {
+          ${orderedList.map((item, index) => {
             const cat = getCategoryMeta(item.category);
             const st = STATUSES[item.status] || STATUSES.planned;
             const avg = getAverage(item);
@@ -1568,6 +1581,7 @@
             const pct = hasProgress ? Math.min(100, Math.round(((item.epCurrent || 0) / item.epTotal) * 100)) : 0;
 
             return `
+              ${renderStatusHeading(item, index)}
               <article class="card-hover bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 rounded-2xl overflow-hidden flex flex-col justify-between shadow-sm">
                 <div class="flex flex-col">
                   <!-- Full-bleed dominant poster -->
