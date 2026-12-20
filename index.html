@@ -92,11 +92,6 @@
           <span class="hidden sm:inline">Что выбрать?</span>
         </button>
 
-        <button id="btnStatsToggle" class="p-2 sm:px-3 sm:py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-stone-700 dark:text-zinc-200 hover:bg-stone-50 dark:hover:bg-zinc-800 text-xs font-semibold flex items-center gap-1.5 transition shadow-sm" title="Статистика и графики">
-          <i data-lucide="bar-chart-3" class="w-4 h-4 text-blue-500"></i>
-          <span class="hidden sm:inline">Статистика</span>
-        </button>
-
         <button id="btnSync" class="p-2 sm:px-3 sm:py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-stone-700 dark:text-zinc-200 hover:bg-stone-50 dark:hover:bg-zinc-800 text-xs font-semibold flex items-center gap-1.5 transition shadow-sm" title="Облачная синхронизация и профили">
           <span id="cloudDot" class="w-2 h-2 rounded-full bg-stone-300 dark:bg-zinc-600 shrink-0"></span>
           <i data-lucide="cloud" class="w-4 h-4 text-emerald-500"></i>
@@ -115,6 +110,13 @@
       </div>
     </div>
   </header>
+  <nav class="sticky top-[65px] z-20 border-b border-stone-200/80 dark:border-zinc-800 bg-[#F7F5F0]/95 dark:bg-[#121216]/95 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex items-center gap-2">
+      <button type="button" data-page="library" class="page-nav px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition">Главная</button>
+      <button type="button" data-page="stats" class="page-nav px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition">Статистика</button>
+      <button type="button" data-page="settings" class="page-nav px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition">Настройки</button>
+    </div>
+  </nav>
 
   <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5">
     <!-- Mobile Profile Switcher -->
@@ -127,7 +129,7 @@
     </div>
 
     <!-- KPI Row -->
-    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" id="kpiRow"></section>
+    
 
     <!-- View: Library -->
     <section id="libraryView" class="space-y-4">
@@ -224,10 +226,7 @@
           <h2 class="text-xl font-bold tracking-tight">Ваша статистика</h2>
           <p class="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">Сравнение оценок, жанры и совпадение вкусов</p>
         </div>
-        <button id="btnBackToLibrary" class="px-3.5 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-xs font-semibold flex items-center gap-1.5 hover:bg-stone-50 dark:hover:bg-zinc-800 transition">
-          <i data-lucide="arrow-left" class="w-4 h-4"></i>
-          К списку
-        </button>
+
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -263,7 +262,55 @@
           <div id="disagreementsList" class="space-y-2.5"></div>
         </div>
       </div>
+<section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" id="kpiRow"></section>
     </section>
+    <!-- View: Settings -->
+    <section id="settingsView" class="hidden space-y-5">
+      <div>
+        <h2 class="text-xl font-bold tracking-tight">Настройки</h2>
+        <p class="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">Имена, аватарки и категории вашей библиотеки</p>
+      </div>
+      <div class="bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-5">
+        <!-- Profile Names -->
+                <div class="space-y-3">
+                  <h4 class="text-xs font-bold uppercase tracking-wider text-stone-400">Ваши имена и аватарки</h4>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="p-3 rounded-2xl bg-rose-50/70 dark:bg-rose-950/20 border border-rose-200/70 dark:border-rose-900/50 space-y-2">
+                      <div class="flex items-center gap-2">
+                        <input id="profEmojiA" type="text" maxlength="2" class="w-10 text-center py-1 rounded-lg bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-800 text-base" />
+                        <input id="profNameA" type="text" maxlength="20" placeholder="Твоё имя" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-800 text-xs font-semibold" />
+                      </div>
+                    </div>
+                    <div class="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/20 border border-indigo-200/70 dark:border-indigo-900/50 space-y-2">
+                      <div class="flex items-center gap-2">
+                        <input id="profEmojiB" type="text" maxlength="2" class="w-10 text-center py-1 rounded-lg bg-white dark:bg-zinc-900 border border-indigo-200 dark:border-indigo-800 text-base" />
+                        <input id="profNameB" type="text" maxlength="20" placeholder="Имя парня" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-indigo-200 dark:border-indigo-800 text-xs font-semibold" />
+                      </div>
+                    </div>
+                  </div>
+                  <button id="btnSaveProfiles" class="px-4 py-2 rounded-xl bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold hover:opacity-90 transition">
+                    Сохранить имена
+                  </button>
+                </div>
+        
+                <!-- Category Manager -->
+                <div class="space-y-3 pt-4 border-t border-stone-100 dark:border-zinc-800">
+                  <div>
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-stone-400">Категории</h4>
+                    <p class="text-[11px] text-stone-500 dark:text-zinc-400 mt-0.5">Можно переименовывать существующие или добавлять свои (например: Дорамы, Книги, Шоу).</p>
+                  </div>
+                  <div id="categoryManagerList" class="space-y-2"></div>
+                  <div class="flex items-center gap-2 pt-1">
+                    <input id="newCatEmoji" type="text" maxlength="2" placeholder="🏷️" class="w-11 text-center py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-sm" />
+                    <input id="newCatName" type="text" maxlength="28" placeholder="Новая категория..." class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs focus:outline-none focus:ring-2 focus:ring-violet-500/40" />
+                    <button type="button" id="btnAddCategory" class="px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold shrink-0 transition">
+                      Добавить
+                    </button>
+                  </div>
+                </div>
+      </div>
+    </section>
+
   </main>
 
   <!-- Modal: Add / Edit Item -->
@@ -495,7 +542,7 @@
             </button>
             <button type="button" id="btnCopyInvite" class="hidden px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-stone-700 dark:text-zinc-200 text-xs font-semibold flex items-center gap-1.5 hover:bg-stone-50 dark:hover:bg-zinc-800 transition">
               <i data-lucide="link" class="w-3.5 h-3.5"></i>
-              Ссылка для парня
+              Ссылка для партнера
             </button>
             <button type="button" id="btnCloudDisconnect" class="hidden px-3 py-2 rounded-xl text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-semibold transition ml-auto">
               Отключить
@@ -503,10 +550,51 @@
           </div>
         </div>
 
-        <!-- Room-wide AI autofill settings -->
-        <div class="p-4 rounded-2xl bg-violet-50/70 dark:bg-violet-950/20 border border-violet-200/80 dark:border-violet-900/50 space-y-3">
+        <!-- Sync Info -->
+        <div class="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-900/50 space-y-2.5">
+          <h4 class="text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+            <i data-lucide="users" class="w-4 h-4"></i>
+            Как редактировать вдвоём
+          </h4>
+          <p class="text-xs text-emerald-900/80 dark:text-emerald-200/80 leading-relaxed">
+            Сейчас данные хранятся в памяти этого браузера. Чтобы обменяться изменениями с парнем, нажмите <strong>«Скопировать данные»</strong> или скачайте файл и отправьте ему — при вставке работает <strong>умное слияние (Merge)</strong>, которое не затрёт чужие оценки!
+          </p>
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button id="btnCopyJson" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              Скопировать код
+            </button>
+            <button id="btnExportJson" class="px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-1.5 hover:bg-emerald-50 dark:hover:bg-zinc-800 transition">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              Скачать JSON
+            </button>
+            <button id="btnExportCsv" class="px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-stone-700 dark:text-zinc-200 text-xs font-semibold flex items-center gap-1.5 hover:bg-stone-50 dark:hover:bg-zinc-800 transition">
+              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+              Экспорт CSV
+            </button>
+          </div>
+        </div>
+
+        <!-- Import / Merge -->
+        <div class="space-y-2.5">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-stone-400">Импорт и слияние изменений</h4>
+          <textarea id="importJsonArea" rows="3" placeholder="Вставьте сюда JSON-код от партнёра..." class="w-full p-3 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/40"></textarea>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btnMergeJson" class="px-3.5 py-2 rounded-xl bg-stone-900 dark:bg-emerald-600 text-white text-xs font-semibold hover:opacity-90 transition">
+              Объединить (умное слияние)
+            </button>
+            <label class="px-3.5 py-2 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-semibold cursor-pointer hover:bg-stone-50 dark:hover:bg-zinc-800 transition">
+              Загрузить файл JSON
+              <input id="importFileInput" type="file" accept=".json" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <details class="rounded-xl border border-stone-300 dark:border-zinc-700 bg-stone-100 dark:bg-zinc-800/70 px-3 py-2 text-stone-700 dark:text-zinc-300">
+          <summary class="cursor-pointer select-none text-xs font-semibold text-stone-600 dark:text-zinc-300">Автозаполнение нейросетью (бета)</summary>
+          <div class="pt-3"><div class="p-4 rounded-2xl bg-violet-50/70 dark:bg-violet-950/20 border border-violet-200/80 dark:border-violet-900/50 space-y-3">
           <div>
-            <h4 class="text-xs font-bold text-violet-900 dark:text-violet-200">Автозаполнение нейросетью</h4>
+            
             <p class="text-[11px] text-violet-800/80 dark:text-violet-300/80 mt-1">Настройки общие для комнаты. Этот браузер выполняет локальные задания напрямую через Ollama на текущем компьютере. Отдельный агент, Python и конфигурационный файл не нужны.</p>
             <p id="aiProviderCompatibilityNote" class="hidden mt-2 rounded-lg border border-amber-300/70 bg-amber-50/80 dark:bg-amber-950/30 dark:border-amber-900/60 px-3 py-2 text-[10px] leading-relaxed text-amber-800 dark:text-amber-200">В сохранённых настройках комнаты есть провайдер, который браузерная версия не обслуживает. Для работы без дополнительных программ выбери Ollama как основной провайдер и убери неподдерживаемые резервные варианты, затем сохрани настройки.</p>
             <div class="mt-3 rounded-xl border border-violet-200 dark:border-violet-900/60 bg-white/80 dark:bg-zinc-900/70 p-3 space-y-2.5">
@@ -589,85 +677,9 @@
             <button type="button" id="btnRefreshAiJobs" class="text-[11px] font-semibold text-violet-700 dark:text-violet-300">Обновить</button>
           </div>
           <div id="aiJobsList" class="space-y-1 text-[11px] text-stone-500 dark:text-zinc-400">Очередь ещё не загружена.</div>
-        </div>
+        </div></div>
+        </details>
 
-        <!-- Profile Names -->
-        <div class="space-y-3">
-          <h4 class="text-xs font-bold uppercase tracking-wider text-stone-400">Ваши имена и аватарки</h4>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div class="p-3 rounded-2xl bg-rose-50/70 dark:bg-rose-950/20 border border-rose-200/70 dark:border-rose-900/50 space-y-2">
-              <div class="flex items-center gap-2">
-                <input id="profEmojiA" type="text" maxlength="2" class="w-10 text-center py-1 rounded-lg bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-800 text-base" />
-                <input id="profNameA" type="text" maxlength="20" placeholder="Твоё имя" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-800 text-xs font-semibold" />
-              </div>
-            </div>
-            <div class="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/20 border border-indigo-200/70 dark:border-indigo-900/50 space-y-2">
-              <div class="flex items-center gap-2">
-                <input id="profEmojiB" type="text" maxlength="2" class="w-10 text-center py-1 rounded-lg bg-white dark:bg-zinc-900 border border-indigo-200 dark:border-indigo-800 text-base" />
-                <input id="profNameB" type="text" maxlength="20" placeholder="Имя парня" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-indigo-200 dark:border-indigo-800 text-xs font-semibold" />
-              </div>
-            </div>
-          </div>
-          <button id="btnSaveProfiles" class="px-4 py-2 rounded-xl bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold hover:opacity-90 transition">
-            Сохранить имена
-          </button>
-        </div>
-
-        <!-- Category Manager -->
-        <div class="space-y-3 pt-4 border-t border-stone-100 dark:border-zinc-800">
-          <div>
-            <h4 class="text-xs font-bold uppercase tracking-wider text-stone-400">Категории</h4>
-            <p class="text-[11px] text-stone-500 dark:text-zinc-400 mt-0.5">Можно переименовывать существующие или добавлять свои (например: Дорамы, Книги, Шоу).</p>
-          </div>
-          <div id="categoryManagerList" class="space-y-2"></div>
-          <div class="flex items-center gap-2 pt-1">
-            <input id="newCatEmoji" type="text" maxlength="2" placeholder="🏷️" class="w-11 text-center py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-sm" />
-            <input id="newCatName" type="text" maxlength="28" placeholder="Новая категория..." class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs focus:outline-none focus:ring-2 focus:ring-violet-500/40" />
-            <button type="button" id="btnAddCategory" class="px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold shrink-0 transition">
-              Добавить
-            </button>
-          </div>
-        </div>
-
-        <!-- Sync Info -->
-        <div class="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-900/50 space-y-2.5">
-          <h4 class="text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
-            <i data-lucide="users" class="w-4 h-4"></i>
-            Как редактировать вдвоём
-          </h4>
-          <p class="text-xs text-emerald-900/80 dark:text-emerald-200/80 leading-relaxed">
-            Сейчас данные хранятся в памяти этого браузера. Чтобы обменяться изменениями с парнем, нажмите <strong>«Скопировать данные»</strong> или скачайте файл и отправьте ему — при вставке работает <strong>умное слияние (Merge)</strong>, которое не затрёт чужие оценки!
-          </p>
-          <div class="flex flex-wrap gap-2 pt-1">
-            <button id="btnCopyJson" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 transition">
-              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
-              Скопировать код
-            </button>
-            <button id="btnExportJson" class="px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-1.5 hover:bg-emerald-50 dark:hover:bg-zinc-800 transition">
-              <i data-lucide="download" class="w-3.5 h-3.5"></i>
-              Скачать JSON
-            </button>
-            <button id="btnExportCsv" class="px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-stone-700 dark:text-zinc-200 text-xs font-semibold flex items-center gap-1.5 hover:bg-stone-50 dark:hover:bg-zinc-800 transition">
-              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
-              Экспорт CSV
-            </button>
-          </div>
-        </div>
-
-        <!-- Import / Merge -->
-        <div class="space-y-2.5">
-          <h4 class="text-xs font-bold uppercase tracking-wider text-stone-400">Импорт и слияние изменений</h4>
-          <textarea id="importJsonArea" rows="3" placeholder="Вставьте сюда JSON-код от партнёра..." class="w-full p-3 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/40"></textarea>
-          <div class="flex flex-wrap items-center gap-2">
-            <button id="btnMergeJson" class="px-3.5 py-2 rounded-xl bg-stone-900 dark:bg-emerald-600 text-white text-xs font-semibold hover:opacity-90 transition">
-              Объединить (умное слияние)
-            </button>
-            <label class="px-3.5 py-2 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-semibold cursor-pointer hover:bg-stone-50 dark:hover:bg-zinc-800 transition">
-              Загрузить файл JSON
-              <input id="importFileInput" type="file" accept=".json" class="hidden" />
-            </label>
-          </div>
-        </div>
 
         <div class="pt-4 border-t border-stone-100 dark:border-zinc-800 flex items-center justify-between">
           <span class="text-[11px] text-stone-400">Вернуть исходные 45 записей из вашей таблицы</span>
@@ -938,7 +950,7 @@
       sort: 'recent',
       search: '',
       view: (function(){ try { return localStorage.getItem('kinopolka_view_mode_v1') || 'cards_lg'; } catch(e) { return 'cards_lg'; } })(),
-      page: 'library', // 'library' | 'stats'
+      page: 'library', // 'library' | 'stats' | 'settings'
       tempRatingA: null,
       tempRatingB: null,
       pickedId: null,
@@ -1776,13 +1788,24 @@
       renderCategorySelects();
 
       const isStats = ui.page === 'stats';
-      document.getElementById('libraryView').classList.toggle('hidden', isStats);
+      const isSettings = ui.page === 'settings';
+      document.getElementById('libraryView').classList.toggle('hidden', ui.page !== 'library');
       document.getElementById('statsView').classList.toggle('hidden', !isStats);
-
-      if (isStats) {
-        renderStats();
-      } else {
-        renderItems();
+      document.getElementById('settingsView').classList.toggle('hidden', !isSettings);
+      document.querySelectorAll('.page-nav').forEach(button => {
+        const active = button.dataset.page === ui.page;
+        button.className = 'page-nav px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition ' + (active
+          ? 'bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-sm'
+          : 'text-stone-600 dark:text-zinc-300 hover:bg-stone-200/70 dark:hover:bg-zinc-800');
+      });
+      if (isStats) renderStats();
+      else if (ui.page === 'library') renderItems();
+      if (isSettings) {
+        document.getElementById('profEmojiA').value = state.profiles.A.emoji;
+        document.getElementById('profNameA').value = state.profiles.A.name;
+        document.getElementById('profEmojiB').value = state.profiles.B.emoji;
+        document.getElementById('profNameB').value = state.profiles.B.name;
+        renderCategoryManager();
       }
 
       if (window.lucide) {
@@ -1944,13 +1967,11 @@
       renderAll();
     });
 
-    document.getElementById('btnStatsToggle').addEventListener('click', () => {
-      ui.page = ui.page === 'stats' ? 'library' : 'stats';
-      renderAll();
-    });
-    document.getElementById('btnBackToLibrary').addEventListener('click', () => {
-      ui.page = 'library';
-      renderAll();
+    document.querySelectorAll('.page-nav').forEach(button => {
+      button.addEventListener('click', () => {
+        ui.page = button.dataset.page || 'library';
+        renderAll();
+      });
     });
 
     document.getElementById('btnAdd').addEventListener('click', () => openItemModal(null));
