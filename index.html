@@ -2637,6 +2637,18 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
   with check (access_token = coalesce((current_setting('request.headers', true)::json ->> 'x-kinopolka-room-token'), '') and length(access_token) = 64);`;
 
     let cloudConfig = loadCloudConfig();
+    function clearRoomState() {
+      state.items = [];
+      state.deletedIds = {};
+      state.profiles = {
+        A: { name: 'Я', emoji: '💖' },
+        B: { name: 'Парень', emoji: '💙' },
+      };
+      state.categories = cloneDefaultCategories();
+      state.categoriesUpdatedAt = 0;
+      state.activeProfile = 'A';
+      saveState(true);
+    }
     let cloudStatus = { state: 'offline', message: '', lastSync: null };
     let cloudPollTimer = null;
     let cloudPushTimer = null;
@@ -3005,6 +3017,7 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
         const decodedRoom = String(decoded && decoded.room || '').trim();
         const decodedToken = String(decoded && decoded.roomToken || '');
         if (decodedUrl && isAllowedSupabaseKey(decodedKey) && /^[a-z0-9_-]{2,64}$/i.test(decodedRoom) && isValidRoomToken(decodedToken)) {
+          clearRoomState();
           cloudConfig = { url: decodedUrl, key: decodedKey, room: decodedRoom, roomToken: decodedToken, enabled: true };
           saveCloudConfig();
           history.replaceState(null, '', location.pathname + location.search);
@@ -3627,6 +3640,7 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
       }
       const roomToken = createRoomToken();
       const room = roomBase + '-' + roomToken.slice(0, 32);
+      clearRoomState();
       cloudConfig = { url, key, room, roomToken, enabled: true };
       document.getElementById('sbRoom').value = room;
       saveCloudConfig();
@@ -3653,6 +3667,8 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
     document.getElementById('btnCloudDisconnect').addEventListener('click', () => {
       stopCloudPolling();
       cloudConfig.enabled = false;
+      clearRoomState();
+      renderAll();
       saveCloudConfig();
       cloudStatus = { state: 'offline', message: 'Отключено — изменения сохраняются только локально.', lastSync: null };
       updateCloudUI();
@@ -3664,8 +3680,7 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
     // A room is the only source of shared library data. Never expose a local/demo
     // collection on an unconfigured browser (for example, a private/incognito tab).
     if (!cloudConfig.enabled) {
-      state.items = [];
-      state.deletedIds = {};
+      clearRoomState();
     }
     renderAll();
     updateCloudUI();
