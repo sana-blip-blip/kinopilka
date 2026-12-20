@@ -16,6 +16,13 @@ assert.match(html, /CLOUD_PENDING_KEY/, 'client must persist retryable idempoten
 assert.match(html, /p_limit: 250/, 'client must bound journal pull pages');
 assert.match(html, /function expandCloudJournalPayload\(payload\)/, 'partial journal cards must be expanded before sanitizing');
 assert.match(html, /function applyCloudJournalPage\(entries\)/, 'client must apply journal entries in order');
+const bootstrapSaveIndex = html.indexOf('saveState(true);', html.indexOf('const initial = await initialResponse.json()'));
+const bootstrapCursorIndex = html.indexOf('setCloudRevision(initial.revision)', html.indexOf('const initial = await initialResponse.json()'));
+assert.ok(bootstrapSaveIndex >= 0 && bootstrapCursorIndex > bootstrapSaveIndex, 'bootstrap data must be saved before its revision cursor');
+const pageApplyIndex = html.indexOf('applyCloudJournalPage(page.changes)');
+const pageSaveIndex = html.indexOf('saveState(true);', pageApplyIndex);
+const pageCursorIndex = html.indexOf('setCloudRevision(cursor)', pageApplyIndex);
+assert.ok(pageApplyIndex >= 0 && pageSaveIndex > pageApplyIndex && pageCursorIndex > pageSaveIndex, 'each pulled page must be saved before advancing its revision cursor');
 assert.match(html, /cloudDeltaMode = 'legacy'/, 'client must retain compatibility with databases without delta migrations');
 
 const patchStart = html.indexOf('function expandCloudJournalPayload(payload)');
