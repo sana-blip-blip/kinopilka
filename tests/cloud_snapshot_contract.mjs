@@ -8,6 +8,16 @@ assert.match(html, /function isCurrentCloudContext\(context\)/, 'sync responses 
 assert.match(html, /if \(!isCurrentCloudContext\(syncContext\)\) return;/, 'stale sync responses must not merge into a different room');
 assert.match(html, /cloudConfigEpoch \+= 1;/, 'room changes must invalidate in-flight requests');
 
+
+assert.match(html, /kinopolka_sync_room_delta/, 'client must use the revisioned delta push RPC');
+assert.match(html, /kinopolka_pull_room_changes/, 'client must use the paginated delta pull RPC');
+assert.match(html, /CLOUD_REVISION_KEY/, 'client must persist a per-room revision cursor');
+assert.match(html, /CLOUD_PENDING_KEY/, 'client must persist retryable idempotent push payloads');
+assert.match(html, /p_limit: 250/, 'client must bound journal pull pages');
+assert.match(html, /function expandCloudJournalPayload\(payload\)/, 'partial journal cards must be expanded before sanitizing');
+assert.match(html, /function applyCloudJournalPage\(entries\)/, 'client must apply journal entries in order');
+assert.match(html, /cloudDeltaMode = 'legacy'/, 'client must retain compatibility with databases without delta migrations');
+
 const start = html.indexOf('function itemFieldTimestamp(item, field)');
 const end = html.indexOf('\n    let cloudPollTimer', start);
 assert.ok(start >= 0 && end > start, 'field acknowledgement helpers must exist');
