@@ -2,7 +2,11 @@
 begin;
 
 insert into public.kinopolka_rooms(room_id, access_token, data)
-values ('ci-room', repeat('a', 64), '{"categories":{"movie":{},"series":{},"games":{}}}'::jsonb)
+values (
+  'ci-room',
+  repeat('a', 64),
+  '{"items":[{"id":"poster-check","title":"Poster check","category":"movie","status":"planned","poster":"data:image/png;base64,KEEP","updatedAt":10,"_fieldUpdatedAt":{"title":10,"category":10,"status":10,"poster":10}}],"categories":{"movie":{},"series":{},"games":{}}}'::jsonb
+)
 on conflict (room_id) do update set access_token = excluded.access_token;
 
 set local role anon;
@@ -35,6 +39,34 @@ begin
   end if;
 end
 $room_access_test$;
+
+-- A partial card update without the poster field must preserve the acknowledged
+-- server-side Base64 poster and its original field timestamp.
+do $poster_preservation_test$
+declare
+  v_result jsonb;
+  v_item jsonb;
+begin
+  v_result := public.kinopolka_sync_room(
+    'ci-room',
+    '{"items":[{"id":"poster-check","updatedAt":20,"ratingA":8,"_fieldUpdatedAt":{"poster":10,"ratingA":20}}]}'::jsonb,
+    false
+  );
+  select item into v_item
+  from jsonb_array_elements(v_result->'data'->'items') as cards(item)
+  where item->>'id' = 'poster-check';
+
+  if v_item->>'poster' <> 'data:image/png;base64,KEEP' then
+    raise exception 'partial snapshot update removed an acknowledged poster: %', v_item;
+  end if;
+  if v_item->>'ratingA' <> '8' then
+    raise exception 'partial snapshot update did not apply rating: %', v_item;
+  end if;
+  if v_item->'_fieldUpdatedAt'->>'poster' <> '10' then
+    raise exception 'partial snapshot update changed poster timestamp: %', v_item;
+  end if;
+end
+$poster_preservation_test$;
 
 -- Reject malformed and oversized room payloads before changing stored data.
 do $payload_validation_test$
