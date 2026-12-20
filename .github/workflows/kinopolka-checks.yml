@@ -1,0 +1,61 @@
+name: Kinopolka checks
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+concurrency:
+  group: kinopolka-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: kinopolka_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d kinopolka_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check every inline JavaScript block
+        run: node tests/check_inline_scripts.mjs
+      - name: Check AI enrichment source contract
+        run: node tests/ai_enrichment_contract.mjs
+      - name: Check Supabase room access security contract
+        run: node tests/security_contract.mjs
+      - name: Apply every SQL migration in filename order
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d kinopolka_test -v ON_ERROR_STOP=1 <<'SQL'
+          create role anon nologin;
+          create role authenticated nologin;
+          create table public.kinopolka_rooms (
+            room_id text primary key,
+            access_token text,
+            data jsonb not null default '{}'::jsonb,
+            updated_at timestamptz not null default now()
+          );
+          SQL
+          for migration in supabase/migrations/*.sql; do
+            echo "Applying $migration"
+            psql -h localhost -U postgres -d kinopolka_test -v ON_ERROR_STOP=1 -f "$migration"
+          done
+      - name: Test AI queue, fallback, lease and room-token isolation
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d kinopolka_test -v ON_ERROR_STOP=1 -f tests/ai_queue_migration_smoke.sql
