@@ -14,6 +14,14 @@ create table if not exists public.kinopolka_room_changes (
 
 revoke all on table public.kinopolka_room_changes from public, anon, authenticated;
 
+-- Keep legacy clients compatible after delta migrations are installed.
+-- The old RPC name becomes a journal-aware wrapper; the original atomic merge
+-- implementation is retained privately and reused by the idempotent delta RPC.
+alter function public.kinopolka_sync_room(text, jsonb, boolean)
+  rename to kinopolka_sync_room_merge_internal;
+revoke all on function public.kinopolka_sync_room_merge_internal(text, jsonb, boolean)
+  from public, anon, authenticated;
+
 create or replace function public.kinopolka_sync_room_delta(
   p_room_id text,
   p_data jsonb,
@@ -59,7 +67,7 @@ begin
   if not v_existing then
     -- The existing atomic merge locks the room row. The lock remains held for
     -- this outer transaction, so revision allocation and journal insert are ordered.
-    perform public.kinopolka_sync_room(p_room_id, p_data, p_create_if_missing);
+    perform public.kinopolka_sync_room_merge_internal(p_room_id, p_data, p_create_if_missing);
 
     update public.kinopolka_rooms
     set sync_revision = sync_revision + 1
@@ -102,7 +110,49 @@ begin
     'changes', '[]'::jsonb
   );
 end;
-$$;
+$;
+
+-- Backward-compatible legacy RPC: old browser tabs still append a journal
+-- record, so delta clients never miss writes from an older client version.
+create or replace function public.kinopolka_sync_room(
+  p_room_id text,
+  p_data jsonb,
+  p_create_if_missing boolean default false
+) returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $
+declare
+  v_token text;
+  v_result jsonb;
+  v_revision bigint;
+begin
+  v_token := coalesce(
+    nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-kinopolka-room-token',
+    ''
+  );
+  v_result := public.kinopolka_sync_room_merge_internal(p_room_id, p_data, p_create_if_missing);
+
+  update public.kinopolka_rooms
+  set sync_revision = sync_revision + 1
+  where room_id = p_room_id and access_token = v_token
+  returning sync_revision into v_revision;
+  if not found then
+    raise exception 'room_not_found_or_unauthorized' using errcode = '42501';
+  end if;
+
+  insert into public.kinopolka_room_changes(room_id, revision, change_id, changes)
+  values (p_room_id, v_revision, gen_random_uuid(), p_data);
+
+  return v_result;
+end;
+$;
+
+revoke all on function public.kinopolka_sync_room(text, jsonb, boolean) from public, authenticated;
+grant execute on function public.kinopolka_sync_room(text, jsonb, boolean) to anon;
+comment on function public.kinopolka_sync_room(text, jsonb, boolean) is
+  'Backward-compatible token-validated atomic room merge that appends a journal revision.';
 
 create or replace function public.kinopolka_pull_room_changes(
   p_room_id text,
