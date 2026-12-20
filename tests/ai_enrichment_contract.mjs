@@ -79,7 +79,7 @@ const sandbox = {
   cleanText: (value, limit) => String(value || '').trim().slice(0, limit),
   safePoster: value => String(value).startsWith('https://') ? String(value) : '',
 };
-runInNewContext(helperSource + '\\nthis.mergeAiEnrichmentIntoItem = mergeAiEnrichmentIntoItem;', sandbox);
+runInNewContext(helperSource + '\nthis.mergeAiEnrichmentIntoItem = mergeAiEnrichmentIntoItem;', sandbox);
 
 const concurrentEdit = {
   id: 'existing-1',
