@@ -3376,7 +3376,14 @@ grant execute on function public.kinopolka_sync_room(text, jsonb, boolean) to an
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
           body: JSON.stringify({
             model: ollamaLocalConfig.model,
-            messages: [{ role: 'user', content: buildBrowserMetadataPrompt({ title, entity_type: entityType, source_url: sourceUrl }, categories) }],
+            messages: [{ role: 'user', content: buildBrowserMetadataPrompt({
+              title,
+              entity_type: entityType,
+              source_url: sourceUrl,
+              target_item_id: typeof job.target_item_id === 'string' ? job.target_item_id : null,
+              existing_data: job.existing_data && typeof job.existing_data === 'object' && !Array.isArray(job.existing_data)
+                ? job.existing_data : null,
+            }, categories) }],
             stream: false,
             format: 'json',
             options: { temperature: 0.1 },
@@ -3744,6 +3751,7 @@ grant execute on function public.kinopolka_sync_room(text, jsonb, boolean) to an
             title: item.title, category: item.category,
             description: item.description || '', duration: item.duration || '',
             poster_present: Boolean(item.poster),
+            poster_type: !item.poster ? 'missing' : (String(item.poster).startsWith('data:') ? 'embedded_image' : 'remote_url'),
           },
         }),
       });
