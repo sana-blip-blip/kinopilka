@@ -922,6 +922,7 @@
         categoriesUpdatedAt: 0,
         items: [],
         deletedIds: {},
+        deletedCategories: {},
       };
     }
 
@@ -974,6 +975,7 @@
           categories,
           items: parsed.items.slice(0, 5000).map(item => sanitizeItem(item, categories)).filter(Boolean),
           deletedIds: sanitizeDeletedIds(parsed.deletedIds),
+          deletedCategories: sanitizeDeletedIds(parsed.deletedCategories),
         };
       } catch (e) {
         return defaultState();
@@ -2527,6 +2529,8 @@
         const label = getCategoryMeta(key).label;
         openConfirm('Удалить категорию?', `Удалить «${label}»? Записи с этой категорией будут перенесены в первую доступную.`, () => {
           if (state.categories && state.categories[key]) {
+            state.deletedCategories = state.deletedCategories || {};
+            state.deletedCategories[key] = Date.now();
             delete state.categories[key];
             const fallback = Object.keys(state.categories)[0] || 'movie';
             state.items.forEach(it => {
@@ -2694,6 +2698,7 @@ create policy "kinopolka_room_token_read" on public.kinopolka_rooms
     function clearRoomState() {
       state.items = [];
       state.deletedIds = {};
+      state.deletedCategories = {};
       state.profiles = {
         A: { name: 'Я', emoji: '💖' },
         B: { name: 'Парень', emoji: '💙' },
@@ -3474,7 +3479,15 @@ create policy "kinopolka_room_token_read" on public.kinopolka_rooms
       let changed = false;
       const safeRemoteCategories = remote.categories && typeof remote.categories === 'object' && !Array.isArray(remote.categories)
         ? sanitizeCategories(remote.categories) : sanitizeCategories(getCategories());
+      const mergedDeletedCategories = sanitizeDeletedIds(state.deletedCategories);
+      for (const [key, ts] of Object.entries(sanitizeDeletedIds(remote.deletedCategories))) {
+        if (!Object.prototype.hasOwnProperty.call(mergedDeletedCategories, key) || ts > mergedDeletedCategories[key]) {
+          mergedDeletedCategories[key] = ts;
+          changed = true;
+        }
+      }
       const mergedCategories = sanitizeCategories({ ...getCategories(), ...safeRemoteCategories });
+      for (const key of Object.keys(mergedDeletedCategories)) delete mergedCategories[key];
       const mergedDeleted = sanitizeDeletedIds(state.deletedIds);
       for (const [id, ts] of Object.entries(sanitizeDeletedIds(remote.deletedIds))) {
         if (!Object.prototype.hasOwnProperty.call(mergedDeleted, id) || ts > mergedDeleted[id]) {
@@ -3517,6 +3530,7 @@ create policy "kinopolka_room_token_read" on public.kinopolka_rooms
       }
 
       state.deletedIds = mergedDeleted;
+      state.deletedCategories = mergedDeletedCategories;
       state.items = Array.from(byId.values());
 
       if (remote.profiles && typeof remote.profiles === 'object') {
@@ -3571,6 +3585,12 @@ create policy "kinopolka_room_token_read" on public.kinopolka_rooms
         }
       }
 
+      for (const key of Object.keys(mergedDeletedCategories)) {
+        if (state.categories && Object.prototype.hasOwnProperty.call(state.categories, key)) {
+          delete state.categories[key];
+          changed = true;
+        }
+      }
       return changed;
     }
 
@@ -3673,6 +3693,7 @@ create policy "kinopolka_room_token_read" on public.kinopolka_rooms
           categoriesUpdatedAt: state.categoriesUpdatedAt || 0,
           items: state.items,
           deletedIds: state.deletedIds || {},
+          deletedCategories: state.deletedCategories || {},
         };
         const response = await fetch(`${cloudConfig.url}/rest/v1/rpc/kinopolka_sync_room`, {
           method: 'POST',
