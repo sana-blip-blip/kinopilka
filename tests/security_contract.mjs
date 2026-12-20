@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const sqlMatch = html.match(/const SUPABASE_SQL = `([\s\S]*?)`;/);
+assert.ok(sqlMatch, 'copyable Supabase setup SQL must exist');
+const setupSql = sqlMatch[1].toLowerCase();
+
+assert.match(
+  setupSql,
+  /revoke select on table public\.kinopolka_rooms from public, anon, authenticated/,
+  'copyable setup SQL must revoke direct room table reads'
+);
+assert.doesNotMatch(
+  setupSql,
+  /grant\s+select\s+on\s+(?:table\s+)?public\.kinopolka_rooms\s+to\s+anon/,
+  'copyable setup SQL must not grant direct room table reads'
+);
+assert.doesNotMatch(
+  setupSql,
+  /create\s+policy\s+"kinopolka_room_token_read"/,
+  'copyable setup SQL must not recreate the obsolete direct read policy'
+);
+
+const migration = readFileSync(
+  new URL('../supabase/migrations/202612200009_revoke_room_table_select.sql', import.meta.url),
+  'utf8'
+).toLowerCase();
+assert.match(migration, /revoke select on table public\.kinopolka_rooms from public, anon, authenticated/);
+assert.match(migration, /drop policy if exists "kinopolka_room_token_read"/);
+
+const syncMigration = readFileSync(
+  new URL('../supabase/migrations/202612200003_atomic_room_sync.sql', import.meta.url),
+  'utf8'
+).toLowerCase();
+assert.match(syncMigration, /security definer[\s\S]*?set search_path = pg_catalog, public/);
+assert.match(syncMigration, /grant execute on function public\.kinopolka_sync_room\(text, jsonb, boolean\) to anon/);
+
+console.log('Supabase room access contract: passed');
