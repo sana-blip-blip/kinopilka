@@ -55,4 +55,28 @@ sandbox.acknowledgeCloudPosters([
 assert.equal(sandbox.cloudPosterAck['room-a'].existing, 12, 'server poster timestamp must be acknowledged');
 assert.ok(sandbox.localStorage.value, 'poster acknowledgement must persist locally');
 
-console.log('Cloud poster acknowledgement contract: passed');
+const contextStart = html.indexOf('function isCurrentCloudContext(context)');
+const contextEnd = html.indexOf('\n    function posterFieldTimestamp', contextStart);
+assert.ok(contextStart >= 0 && contextEnd > contextStart, 'active room context guard must exist');
+const contextSandbox = {
+  cloudConfig: { enabled: true, url: 'https://project.supabase.co', room: 'room-a', roomToken: 'token-a' },
+  cloudConfigEpoch: 4,
+};
+runInNewContext(
+  html.slice(contextStart, contextEnd) + '\nthis.isCurrentCloudContext = isCurrentCloudContext;',
+  contextSandbox,
+);
+const activeContext = {
+  epoch: 4,
+  url: 'https://project.supabase.co',
+  room: 'room-a',
+  roomToken: 'token-a',
+};
+assert.equal(contextSandbox.isCurrentCloudContext(activeContext), true);
+contextSandbox.cloudConfigEpoch = 5;
+assert.equal(contextSandbox.isCurrentCloudContext(activeContext), false, 'old room responses must be invalidated');
+contextSandbox.cloudConfigEpoch = 4;
+contextSandbox.cloudConfig.enabled = false;
+assert.equal(contextSandbox.isCurrentCloudContext(activeContext), false, 'disconnected room responses must be ignored');
+
+console.log('Cloud poster acknowledgement and room context contract: passed');
