@@ -3662,6 +3662,38 @@ grant execute on function public.kinopolka_sync_room(text, jsonb, boolean) to an
       await refreshAiJobs();
     }
 
+    function mergeAiEnrichmentIntoItem(existing, result, timestamp = Date.now()) {
+      const updated = { ...existing };
+      const changedFields = [];
+      const fillText = (field, value, maxLength) => {
+        if (String(updated[field] || '').trim()) return;
+        if (typeof value !== 'string' || !value.trim()) return;
+        updated[field] = cleanText(value, maxLength);
+        if (updated[field]) changedFields.push(field);
+      };
+
+      fillText('description', result.description, 1200);
+      fillText('duration', result.duration, 60);
+      if (!updated.poster && typeof result.poster_url === 'string' && result.poster_url.trim()) {
+        const poster = safePoster(result.poster_url);
+        if (poster) {
+          updated.poster = poster;
+          changedFields.push('poster');
+        }
+      }
+      if (!String(updated.note || '').trim() && result.release_year) {
+        updated.note = 'Год выпуска: ' + result.release_year;
+        changedFields.push('note');
+      }
+
+      if (changedFields.length) {
+        updated.updatedAt = timestamp;
+        updated._fieldUpdatedAt = { ...(updated._fieldUpdatedAt || {}) };
+        for (const field of changedFields) updated._fieldUpdatedAt[field] = timestamp;
+      }
+      return { item: updated, changedFields };
+    }
+
     async function acceptAiDraft(jobId) {
       const rows = await aiQueueRequest(`kinopolka_ai_jobs?job_id=eq.${encodeURIComponent(jobId)}&select=job_id,status,result,target_item_id`);
       const job = Array.isArray(rows) ? rows[0] : null;
@@ -3670,15 +3702,9 @@ grant execute on function public.kinopolka_sync_room(text, jsonb, boolean) to an
       if (job.target_item_id) {
         const existing = state.items.find(item => item.id === job.target_item_id);
         if (!existing) throw new Error('Исходная карточка больше не найдена в этой библиотеке.');
-        const updated = { ...existing };
-        const changedFields = [];
-        if (!updated.description && result.description) { updated.description = cleanText(result.description, 1200); changedFields.push('description'); }
-        if (!updated.duration && result.duration) { updated.duration = cleanText(result.duration, 60); changedFields.push('duration'); }
-        if (!updated.poster && result.poster_url) { updated.poster = safePoster(result.poster_url); changedFields.push('poster'); }
-        if (!updated.note && result.release_year) { updated.note = 'Год выпуска: ' + result.release_year; changedFields.push('note'); }
-        updated.updatedAt = Date.now();
-        updated._fieldUpdatedAt = { ...(updated._fieldUpdatedAt || {}) };
-        for (const field of changedFields) updated._fieldUpdatedAt[field] = updated.updatedAt;
+        // Read the live item at acceptance time: user edits made while Ollama
+        // was generating are therefore the values we merge into, not a stale snapshot.
+        const { item: updated } = mergeAiEnrichmentIntoItem(existing, result);
         const index = state.items.findIndex(item => item.id === existing.id);
         state.items[index] = sanitizeItem(updated, getCategories()) || existing;
         saveState();
