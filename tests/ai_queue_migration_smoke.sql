@@ -134,6 +134,23 @@ begin
     raise exception 'complete RPC accepted a NULL agent ID';
   end if;
 
+  v_claimed := 0;
+  begin
+    perform public.kinopolka_complete_ai_job(
+      v_job, 'agent-other-001',
+      '{"title":"Arrival","category":"movie"}'::jsonb
+    );
+  exception when serialization_failure then
+    v_claimed := -1;
+  end;
+  if v_claimed <> -1 then
+    raise exception 'complete RPC accepted a different lease owner';
+  end if;
+
+  if public.kinopolka_heartbeat_ai_job(v_job, 'agent-other-001', 180) then
+    raise exception 'heartbeat RPC accepted a different lease owner';
+  end if;
+
   if not public.kinopolka_complete_ai_job(
     v_job,
     'agent-giga-001',
@@ -172,6 +189,16 @@ begin
   end;
   if v_claimed <> -1 then
     raise exception 'fail RPC accepted a NULL agent ID';
+  end if;
+
+  v_claimed := 0;
+  begin
+    perform public.kinopolka_fail_ai_job(v_job, 'agent-other-001', 'provider_unavailable');
+  exception when serialization_failure then
+    v_claimed := -1;
+  end;
+  if v_claimed <> -1 then
+    raise exception 'fail RPC accepted a different lease owner';
   end if;
 
   v_next := public.kinopolka_fail_ai_job(v_job, 'agent-giga-001', 'provider_unavailable');
