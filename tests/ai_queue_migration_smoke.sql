@@ -128,23 +128,33 @@ begin
     false
   );
 
+end
+$room_delta_test$;
+
+-- Inspect stored state as the migration owner; anon must not SELECT the room table.
+reset role;
+do $room_delta_semantics_test$
+declare
+  v_data jsonb;
+begin
+  select data into v_data from public.kinopolka_rooms where room_id = 'ci-room';
   if exists (
-    select 1 from public.kinopolka_rooms r,
-      jsonb_array_elements(r.data->'items') as cards(item)
-    where r.room_id = 'ci-room' and item->>'id' = 'tombstone-card'
+    select 1 from jsonb_array_elements(v_data->'items') as cards(item)
+    where item->>'id' = 'tombstone-card'
   ) then
     raise exception 'delta push resurrected a card with a tombstone';
   end if;
-  if (select data->'profiles'->'A'->>'name' from public.kinopolka_rooms where room_id = 'ci-room') <> 'Alice'
-     or (select data->'profiles'->'B'->>'name' from public.kinopolka_rooms where room_id = 'ci-room') <> 'Bob' then
-    raise exception 'delta push did not preserve independent profile values';
+  if v_data->'profiles'->'A'->>'name' <> 'Alice'
+     or v_data->'profiles'->'B'->>'name' <> 'Bob' then
+    raise exception 'delta push did not preserve independent profile values: %', v_data->'profiles';
   end if;
-  if not (select data->'categories' ? 'custom-cat' from public.kinopolka_rooms where room_id = 'ci-room')
-     or (select data->'categories' ? 'old-cat' from public.kinopolka_rooms where room_id = 'ci-room') then
-    raise exception 'delta push did not merge categories and category tombstones';
+  if not (v_data->'categories' ? 'custom-cat')
+     or (v_data->'categories' ? 'old-cat') then
+    raise exception 'delta push did not merge categories and category tombstones: %', v_data->'categories';
   end if;
 end
-$room_delta_test$;
+$room_delta_semantics_test$;
+set local role anon;
 
 -- A partial card update without the poster field must preserve the acknowledged
 -- server-side Base64 poster and its original field timestamp.
