@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const sqlMatch = html.match(/const SUPABASE_SQL = `([\s\S]*?)`;/);
+const sqlMatch = html.match(/const SUPABASE_SQL = (\"(?:\\\\.|[^\"\\\\])*\");/s);
 assert.ok(sqlMatch, 'copyable Supabase setup SQL must exist');
-const setupSql = sqlMatch[1].toLowerCase();
+const setupSql = JSON.parse(sqlMatch[1]).toLowerCase();
 
 assert.match(
   setupSql,
@@ -26,6 +26,9 @@ assert.match(
   /create or replace function public\.kinopolka_room_head\(\s*p_room_id text\s*\)/,
   'copyable setup SQL must include the lightweight token-validated room probe'
 );
+assert.match(setupSql, /create or replace function public\\.kinopolka_sync_room_delta\\(/, 'copyable setup SQL must include revisioned delta push');
+assert.match(setupSql, /create or replace function public\\.kinopolka_pull_room_changes\\(\\s*p_room_id text,\\s*p_since_revision bigint,\\s*p_limit integer/, 'copyable setup SQL must include paginated delta pull');
+assert.match(setupSql, /notify pgrst, 'reload schema'/, 'copyable setup SQL must refresh the PostgREST schema cache');
 assert.match(html, /async function checkCloudChanges\(\)/, 'client polling must use the lightweight room probe');
 assert.match(html, /rest\/v1\/rpc\/kinopolka_room_head/, 'client must call the lightweight room probe');
 
