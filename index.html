@@ -2729,18 +2729,6 @@ drop policy if exists "kinopolka_room_token_read" on public.kinopolka_rooms;
 drop policy if exists "kinopolka_room_token_insert" on public.kinopolka_rooms;
 drop policy if exists "kinopolka_room_token_update" on public.kinopolka_rooms;
 
-create policy "kinopolka_room_token_read"
-  on public.kinopolka_rooms
-  for select to anon
-  using (
-    access_token = coalesce(
-      (nullif(current_setting('request.headers', true), '')::jsonb
-        ->> 'x-kinopolka-room-token'),
-      ''
-    )
-    and length(access_token) = 64
-  );
-
 create or replace function public.kinopolka_merge_room_item(
   p_current jsonb,
   p_incoming jsonb
