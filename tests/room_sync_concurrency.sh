@@ -54,3 +54,63 @@ end $$;
 SQL
 
 echo "Concurrent two-device room merge: passed"
+
+# Exercise the revisioned protocol too: concurrent device pushes must serialize
+# into distinct journal revisions while preserving independent card fields.
+psql -h localhost -U postgres -d kinopolka_test -v ON_ERROR_STOP=1 <<'SQL'
+insert into public.kinopolka_rooms(room_id, access_token, data)
+values ('ci-delta-concurrency', repeat('d', 64), '{"items":[],"categories":{"movie":{},"series":{},"games":{}}}'::jsonb)
+on conflict (room_id) do update
+set access_token = excluded.access_token, data = excluded.data, sync_revision = 0;
+delete from public.kinopolka_room_changes where room_id = 'ci-delta-concurrency';
+SQL
+
+delta_a='{"items":[{"id":"shared-delta","title":"Shared delta","category":"movie","status":"planned","ratingA":7,"updatedAt":40,"_fieldUpdatedAt":{"title":40,"category":40,"status":40,"ratingA":40}}]}'
+delta_b='{"items":[{"id":"shared-delta","title":"Shared delta","category":"movie","status":"planned","ratingB":9,"updatedAt":41,"_fieldUpdatedAt":{"title":41,"category":41,"status":41,"ratingB":41}}]}'
+
+run_delta() {
+  local payload="$1"
+  local change_id="$2"
+  psql -h localhost -U postgres -d kinopolka_test -v ON_ERROR_STOP=1 -q -c "
+    select set_config('request.headers', '{\\"x-kinopolka-room-token\\":\\"$(printf 'd%.0s' {1..64})\\"}', false);
+    select pg_sleep(0.15);
+    select public.kinopolka_sync_room_delta(
+      'ci-delta-concurrency', '$payload'::jsonb,
+      '$change_id'::uuid, 0, false
+    );
+  " >/dev/null
+}
+
+run_delta "$delta_a" "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" &
+delta_pid_a=$!
+run_delta "$delta_b" "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" &
+delta_pid_b=$!
+wait "$delta_pid_a"
+wait "$delta_pid_b"
+
+psql -h localhost -U postgres -d kinopolka_test -v ON_ERROR_STOP=1 <<'SQL'
+do $$
+declare
+  v_data jsonb;
+  v_card jsonb;
+  v_revision bigint;
+  v_changes integer;
+begin
+  select data, sync_revision into v_data, v_revision
+  from public.kinopolka_rooms where room_id = 'ci-delta-concurrency';
+  select item into v_card
+  from jsonb_array_elements(v_data->'items') as cards(item)
+  where item->>'id' = 'shared-delta';
+  select count(*) into v_changes
+  from public.kinopolka_room_changes where room_id = 'ci-delta-concurrency';
+
+  if v_card->>'ratingA' <> '7' or v_card->>'ratingB' <> '9' then
+    raise exception 'concurrent delta merge lost independent ratings: %', v_card;
+  end if;
+  if v_revision <> 2 or v_changes <> 2 then
+    raise exception 'concurrent delta pushes did not allocate two ordered revisions: %, %', v_revision, v_changes;
+  end if;
+end $$;
+SQL
+
+echo "Concurrent revisioned two-device delta merge: passed"
