@@ -97,7 +97,7 @@ begin
      or coalesce(jsonb_typeof(p_data->'items'), '') <> 'array'
      or case when jsonb_typeof(p_data->'items') = 'array'
        then jsonb_array_length(p_data->'items') > 5000 else true end
-     or octet_length(p_data::text) > 8000000
+     or octet_length(p_data::text) > 32000000
      or (p_data ? 'deletedIds' and p_data->'deletedIds' <> 'null'::jsonb and jsonb_typeof(p_data->'deletedIds') <> 'object')
      or (p_data ? 'profiles' and p_data->'profiles' <> 'null'::jsonb and jsonb_typeof(p_data->'profiles') <> 'object')
      or (p_data ? 'categories' and p_data->'categories' <> 'null'::jsonb and jsonb_typeof(p_data->'categories') <> 'object') then
