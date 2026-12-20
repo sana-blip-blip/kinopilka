@@ -954,6 +954,11 @@
         const parsed = JSON.parse(raw);
         if (!parsed || !Array.isArray(parsed.items)) return defaultState();
         const categories = sanitizeCategories(parsed.categories);
+        const parsedProfileFields = parsed.profilesFieldUpdatedAt && typeof parsed.profilesFieldUpdatedAt === 'object'
+          && !Array.isArray(parsed.profilesFieldUpdatedAt) ? parsed.profilesFieldUpdatedAt : {};
+        const legacyProfileTimestamp = Number(parsed.profilesUpdatedAt) || 0;
+        const profileTimestamp = key => Object.prototype.hasOwnProperty.call(parsedProfileFields, key)
+          ? (Number(parsedProfileFields[key]) || 0) : legacyProfileTimestamp;
         return {
           ...defaultState(),
           ...parsed,
@@ -963,8 +968,8 @@
           },
           profilesUpdatedAt: Number(parsed.profilesUpdatedAt) || 0,
           profilesFieldUpdatedAt: {
-            A: Number(parsed.profilesFieldUpdatedAt && parsed.profilesFieldUpdatedAt.A) || Number(parsed.profilesUpdatedAt) || 0,
-            B: Number(parsed.profilesFieldUpdatedAt && parsed.profilesFieldUpdatedAt.B) || Number(parsed.profilesUpdatedAt) || 0,
+            A: profileTimestamp('A'),
+            B: profileTimestamp('B'),
           },
           categories,
           items: parsed.items.slice(0, 5000).map(item => sanitizeItem(item, categories)).filter(Boolean),
