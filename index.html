@@ -3151,7 +3151,7 @@ begin
 
     function acknowledgeCloudDeltaPayload(payload) {
       const roomAck = cloudSyncAckByRoom[cloudRoomStoreId()] || {};
-      const itemAck = cloudPosterAck[cloudConfig.room] || {};
+      const itemAck = cloudPosterAck[cloudRoomStoreId()] || cloudPosterAck[cloudConfig.room] || {};
       for (const item of Array.isArray(payload.items) ? payload.items : []) {
         if (!item || typeof item.id !== 'string') continue;
         const next = itemAck[item.id] && typeof itemAck[item.id] === 'object' ? { ...itemAck[item.id] } : {};
@@ -3162,7 +3162,7 @@ begin
         }
         itemAck[item.id] = next;
       }
-      cloudPosterAck[cloudConfig.room] = itemAck;
+      cloudPosterAck[cloudRoomStoreId()] = itemAck;
       try { localStorage.setItem(CLOUD_POSTER_ACK_KEY, JSON.stringify(cloudPosterAck)); } catch {}
       const profileTimes = payload.profilesFieldUpdatedAt || {};
       roomAck.profilesFieldUpdatedAt = {
@@ -3225,7 +3225,7 @@ begin
           }
           itemAck[rawItem.id] = currentAck;
         }
-        cloudPosterAck[cloudConfig.room] = itemAck;
+        cloudPosterAck[cloudRoomStoreId()] = itemAck;
         try { localStorage.setItem(CLOUD_POSTER_ACK_KEY, JSON.stringify(cloudPosterAck)); } catch {}
 
         const roomAck = cloudSyncAckByRoom[cloudRoomStoreId()] || {};
@@ -3278,8 +3278,9 @@ begin
     }
 
     function buildCloudSnapshotItems() {
-      const storedAck = cloudPosterAck[cloudConfig.room] && typeof cloudPosterAck[cloudConfig.room] === 'object'
-        ? cloudPosterAck[cloudConfig.room] : {};
+      const storedAck = cloudPosterAck[cloudRoomStoreId()] && typeof cloudPosterAck[cloudRoomStoreId()] === 'object'
+        ? cloudPosterAck[cloudRoomStoreId()]
+        : (cloudPosterAck[cloudConfig.room] && typeof cloudPosterAck[cloudConfig.room] === 'object' ? cloudPosterAck[cloudConfig.room] : {});
       return state.items.flatMap(item => {
         const rawAck = storedAck[item.id];
         // Migrate the previous poster-only numeric acknowledgement without
@@ -3314,7 +3315,7 @@ begin
         for (const field of ITEM_SYNC_FIELDS) fieldTimes[field] = itemFieldTimestamp(item, field);
         roomAck[item.id] = fieldTimes;
       }
-      cloudPosterAck[cloudConfig.room] = roomAck;
+      cloudPosterAck[cloudRoomStoreId()] = roomAck;
       try { localStorage.setItem(CLOUD_POSTER_ACK_KEY, JSON.stringify(cloudPosterAck)); } catch {}
     }
     let cloudPollTimer = null;
