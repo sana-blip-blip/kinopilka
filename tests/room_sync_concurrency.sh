@@ -30,7 +30,7 @@ wait "$pid_a"
 wait "$pid_b"
 
 psql -h localhost -U postgres -d kinopolka_test -v ON_ERROR_STOP=1 <<'SQL'
-do $$
+do $legacy_check$
 declare
   v_data jsonb;
   v_shared jsonb;
@@ -54,7 +54,7 @@ begin
      or (select count(*) from public.kinopolka_room_changes where room_id = 'ci-concurrency') <> 2 then
     raise exception 'legacy room RPC writes were not appended to the delta journal';
   end if;
-end $;
+end $legacy_check$;
 SQL
 
 echo "Concurrent two-device room merge: passed"
