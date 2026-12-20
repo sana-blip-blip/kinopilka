@@ -13,7 +13,6 @@ create table if not exists public.kinopolka_room_changes (
 );
 
 revoke all on table public.kinopolka_room_changes from public, anon, authenticated;
-revoke all on sequence public.kinopolka_room_changes_revision_seq from public, anon, authenticated;
 
 create or replace function public.kinopolka_sync_room_delta(
   p_room_id text,
