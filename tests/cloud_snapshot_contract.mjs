@@ -4,6 +4,9 @@ import { runInNewContext } from 'node:vm';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 assert.match(html, /items: buildCloudSnapshotItems\(\)/, 'cloud sync must build poster-aware snapshots');
+assert.match(html, /function isCurrentCloudContext\(context\)/, 'sync responses must be scoped to the active room');
+assert.match(html, /if \(!isCurrentCloudContext\(syncContext\)\) return;/, 'stale sync responses must not merge into a different room');
+assert.match(html, /cloudConfigEpoch \+= 1;/, 'room changes must invalidate in-flight requests');
 
 const start = html.indexOf('function posterFieldTimestamp(item)');
 const end = html.indexOf('\n    let cloudPollTimer', start);
