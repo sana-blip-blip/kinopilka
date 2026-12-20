@@ -89,9 +89,9 @@ begin
   if p_room_id is null or p_room_id !~ '^[A-Za-z0-9_-]{2,64}$'
      or v_token !~ '^[a-f0-9]{64}$'
      or p_data is null
-     or jsonb_typeof(p_data) <> 'object'
-     or jsonb_typeof(p_data->'items') <> 'array'
-     or jsonb_array_length(p_data->'items') > 5000
+     or coalesce(jsonb_typeof(p_data), '') <> 'object'
+     or coalesce(jsonb_typeof(p_data->'items'), '') <> 'array'
+     or case when jsonb_typeof(p_data->'items') = 'array' then jsonb_array_length(p_data->'items') > 5000 else true end
      or octet_length(p_data::text) > 8000000
      or (p_data ? 'deletedIds' and p_data->'deletedIds' <> 'null'::jsonb and jsonb_typeof(p_data->'deletedIds') <> 'object')
      or (p_data ? 'profiles' and p_data->'profiles' <> 'null'::jsonb and jsonb_typeof(p_data->'profiles') <> 'object')
@@ -178,7 +178,79 @@ begin
   select coalesce(jsonb_agg(item order by item_id), '[]'::jsonb)
   into v_items
   from merged_items
-  where coalesce((v_deleted->>item_id)::numeric, -1) < coalesce((item->>'updatedAt')::numeric, 0);
+  where coalesce((v_deleted->>item_id)::numeric, -1) < case
+    when coalesce(item->>'updatedAt', '') ~ '^[0-9]+([.][0-9]+)?
+
+  -- Profiles are a single shared object, selected by their explicit edit timestamp.
+  v_current_profiles_ts := case
+    when coalesce(v_current->>'profilesUpdatedAt', '') ~ '^[0-9]+([.][0-9]+)?$'
+      then (v_current->>'profilesUpdatedAt')::numeric else 0 end;
+  v_profiles_ts := case
+    when coalesce(p_data->>'profilesUpdatedAt', '') ~ '^[0-9]+([.][0-9]+)?$'
+      then (p_data->>'profilesUpdatedAt')::numeric else 0 end;
+  if v_profiles_ts >= v_current_profiles_ts then
+    v_profiles := case
+      when jsonb_typeof(p_data->'profiles') = 'object' then p_data->'profiles'
+      when jsonb_typeof(v_current->'profiles') = 'object' then v_current->'profiles'
+      else '{}'::jsonb end;
+    v_profiles_ts := greatest(v_profiles_ts, v_current_profiles_ts);
+  else
+    v_profiles := case
+      when jsonb_typeof(v_current->'profiles') = 'object' then v_current->'profiles'
+      when jsonb_typeof(p_data->'profiles') = 'object' then p_data->'profiles'
+      else '{}'::jsonb end;
+    v_profiles_ts := v_current_profiles_ts;
+  end if;
+
+  -- Merge categories by key, keeping additions from both devices.
+  v_current_categories_ts := case
+    when coalesce(v_current->>'categoriesUpdatedAt', '') ~ '^[0-9]+([.][0-9]+)?$'
+      then (v_current->>'categoriesUpdatedAt')::numeric else 0 end;
+  v_categories_ts := case
+    when coalesce(p_data->>'categoriesUpdatedAt', '') ~ '^[0-9]+([.][0-9]+)?$'
+      then (p_data->>'categoriesUpdatedAt')::numeric else 0 end;
+  if v_categories_ts >= v_current_categories_ts then
+    v_categories :=
+      (case when jsonb_typeof(v_current->'categories') = 'object' then v_current->'categories' else '{}'::jsonb end)
+      || (case when jsonb_typeof(p_data->'categories') = 'object' then p_data->'categories' else '{}'::jsonb end);
+  else
+    v_categories :=
+      (case when jsonb_typeof(p_data->'categories') = 'object' then p_data->'categories' else '{}'::jsonb end)
+      || (case when jsonb_typeof(v_current->'categories') = 'object' then v_current->'categories' else '{}'::jsonb end);
+  end if;
+  v_categories_ts := greatest(v_categories_ts, v_current_categories_ts);
+
+  v_merged := v_current || p_data;
+  v_merged := jsonb_set(v_merged, '{items}', v_items, true);
+  v_merged := jsonb_set(v_merged, '{deletedIds}', v_deleted, true);
+  v_merged := jsonb_set(v_merged, '{profiles}', v_profiles, true);
+  v_merged := jsonb_set(v_merged, '{profilesUpdatedAt}', to_jsonb(v_profiles_ts), true);
+  v_merged := jsonb_set(v_merged, '{categories}', v_categories, true);
+  v_merged := jsonb_set(v_merged, '{categoriesUpdatedAt}', to_jsonb(v_categories_ts), true);
+
+  update public.kinopolka_rooms
+  set data = v_merged, updated_at = now()
+  where room_id = p_room_id
+  returning * into v_room;
+
+  return jsonb_build_object('data', v_room.data, 'updated_at', v_room.updated_at);
+end;
+$$;
+
+-- The browser writes through the atomic RPC, not via read/merge/upsert.
+revoke insert, update on public.kinopolka_rooms from anon, authenticated;
+grant select on public.kinopolka_rooms to anon;
+drop policy if exists "kinopolka_room_token_insert" on public.kinopolka_rooms;
+drop policy if exists "kinopolka_room_token_update" on public.kinopolka_rooms;
+
+revoke all on function public.kinopolka_merge_room_item(jsonb, jsonb) from public, anon, authenticated;
+revoke all on function public.kinopolka_sync_room(text, jsonb, boolean) from public, authenticated;
+grant execute on function public.kinopolka_sync_room(text, jsonb, boolean) to anon;
+
+comment on function public.kinopolka_sync_room(text, jsonb, boolean) is
+  'Token-validated atomic room merge. Serializes writes and merges cards field-by-field.';
+ then (item->>'updatedAt')::numeric
+    else 0 end;
 
   -- Profiles are a single shared object, selected by their explicit edit timestamp.
   v_current_profiles_ts := case
