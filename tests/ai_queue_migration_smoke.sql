@@ -135,13 +135,42 @@ begin
   end if;
 end $timeout_test$;
 
--- A wrong room token must not reveal settings.
+-- A wrong room token must not reveal settings or call the room RPC.
 select set_config('request.headers', '{"x-kinopolka-room-token":"' || repeat('b', 64) || '"}', true);
-do $$
+do $wrong_token_test$
+declare
+  v_denied boolean := false;
 begin
   if exists (select 1 from public.kinopolka_ai_room_settings where room_id = 'ci-room') then
     raise exception 'wrong room token revealed settings';
   end if;
-end $$;
+
+  begin
+    perform public.kinopolka_sync_room('ci-room', '{"items":[]}'::jsonb, false);
+  exception when insufficient_privilege then
+    v_denied := true;
+  end;
+  if not v_denied then
+    raise exception 'room RPC accepted a wrong room token';
+  end if;
+end
+$wrong_token_test$;
+
+reset role;
+set local role authenticated;
+do $authenticated_read_test$
+declare
+  v_denied boolean := false;
+begin
+  begin
+    perform 1 from public.kinopolka_rooms;
+  exception when insufficient_privilege then
+    v_denied := true;
+  end;
+  if not v_denied then
+    raise exception 'authenticated unexpectedly has direct SELECT on kinopolka_rooms';
+  end if;
+end
+$authenticated_read_test$;
 
 rollback;
