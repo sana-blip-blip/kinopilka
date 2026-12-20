@@ -43,17 +43,31 @@ $room_access_test$;
 -- Revisioned journal must preserve ordered deltas and make retries idempotent.
 do $room_delta_test$
 declare
+  v_bootstrap jsonb;
   v_first jsonb;
   v_retry jsonb;
   v_pull jsonb;
   v_revision bigint;
+  v_cursor bigint;
   v_change_id uuid := '11111111-1111-4111-8111-111111111111';
 begin
+  v_bootstrap := public.kinopolka_sync_room_delta(
+    'ci-room',
+    '{"items":[]}'::jsonb,
+    '00000000-0000-4000-8000-000000000001',
+    null,
+    false
+  );
+  v_cursor := (v_bootstrap->>'revision')::bigint;
+  if v_bootstrap->'data'->'items' is null then
+    raise exception 'first delta connection did not return a canonical room snapshot: %', v_bootstrap;
+  end if;
+
   v_first := public.kinopolka_sync_room_delta(
     'ci-room',
     '{"items":[{"id":"delta-check","title":"Delta card","updatedAt":30,"_fieldUpdatedAt":{"title":30}}]}'::jsonb,
     v_change_id,
-    0,
+    v_cursor,
     false
   );
   v_revision := (v_first->>'revision')::bigint;
