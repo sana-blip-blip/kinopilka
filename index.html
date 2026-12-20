@@ -3096,14 +3096,15 @@ begin
         ? cloudPosterAck[cloudConfig.room] : {};
       return state.items.map(item => {
         const copy = { ...item };
-        const acknowledgedAt = Number(roomAck[item.id]) || 0;
+        const acknowledgedAt = Object.prototype.hasOwnProperty.call(roomAck, item.id)
+          ? (Number(roomAck[item.id]) || 0) : 0;
         if (posterFieldTimestamp(item) <= acknowledgedAt) delete copy.poster;
         return copy;
       });
     }
 
     function acknowledgeCloudPosters(remoteItems) {
-      const roomAck = {};
+      const roomAck = Object.create(null);
       for (const item of Array.isArray(remoteItems) ? remoteItems : []) {
         if (!item || typeof item.id !== 'string' || !/^[a-z0-9_-]{1,100}$/i.test(item.id)) continue;
         roomAck[item.id] = posterFieldTimestamp(item);
