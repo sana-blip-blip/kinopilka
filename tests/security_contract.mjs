@@ -23,7 +23,7 @@ assert.doesNotMatch(
 );
 assert.match(
   setupSql,
-  /create or replace function public\.kinopolka_room_head\(\)/,
+  /create or replace function public\\.kinopolka_room_head\\(\\s*p_room_id text\\s*\\)/,
   'copyable setup SQL must include the lightweight token-validated room probe'
 );
 
