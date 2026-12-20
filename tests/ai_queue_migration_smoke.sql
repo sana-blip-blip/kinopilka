@@ -34,8 +34,8 @@ begin
   end if;
 
   v_result := public.kinopolka_room_head('ci-room');
-  if v_result->>'updated_at' is null then
-    raise exception 'token-validated room head probe did not return updated_at';
+  if v_result->>'updated_at' is null or v_result ? 'data' then
+    raise exception 'room head probe must return only updated_at';
   end if;
 end
 $room_access_test$;
@@ -56,6 +56,9 @@ begin
   from jsonb_array_elements(v_result->'data'->'items') as cards(item)
   where item->>'id' = 'poster-check';
 
+  if v_item is null then
+    raise exception 'partial snapshot update removed the poster-check card';
+  end if;
   if v_item->>'poster' <> 'data:image/png;base64,KEEP' then
     raise exception 'partial snapshot update removed an acknowledged poster: %', v_item;
   end if;
