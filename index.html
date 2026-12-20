@@ -2828,6 +2828,7 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
         + 'category must be exactly one of allowed_categories. '
         + 'poster_url must be a public HTTPS image URL or null; do not fabricate one. '
         + 'description must be short and factual; leave it empty if uncertain. '
+        + 'duration must always be a string, never a number, array, or object. Use a concise human-readable value such as "148 мин", "12 серий" or "" when unknown. '
         + 'release_year must be a four-digit number or null. '
         + (enriching ? 'This is an EXISTING item enrichment task. Preserve the exact existing title and category. Only suggest missing metadata; never rewrite or contradict existing non-empty description, duration, or poster. Return existing values unchanged for fields already populated. Do not include status, ratings, comments, progress, or notes. ' : '')
         + 'INPUT=' + JSON.stringify(input);
@@ -2840,7 +2841,12 @@ create policy "kinopolka_room_token_update" on public.kinopolka_rooms
       const title = typeof data.title === 'string' ? data.title.trim() : '';
       const category = typeof data.category === 'string' ? data.category : '';
       const description = data.description === undefined ? '' : data.description;
-      const duration = data.duration === undefined ? '' : data.duration;
+      const rawDuration = data.duration === undefined || data.duration === null ? '' : data.duration;
+      // Ollama models sometimes emit runtime as a JSON number despite the requested schema.
+      // Normalize finite numeric values to strings before the strict DB validation.
+      const duration = typeof rawDuration === 'number' && Number.isFinite(rawDuration)
+        ? String(rawDuration)
+        : rawDuration;
       let releaseYear = data.release_year === undefined || data.release_year === '' ? null : data.release_year;
       if (typeof releaseYear === 'string' && /^\d{4}$/.test(releaseYear)) releaseYear = Number(releaseYear);
       if (!title || title.length > 160) throw new Error('Название в ответе модели не прошло проверку.');
