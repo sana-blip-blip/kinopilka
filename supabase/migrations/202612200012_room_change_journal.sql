@@ -83,6 +83,16 @@ begin
     end if;
   end if;
 
+  if p_since_revision is null then
+    -- First connection needs one canonical snapshot to establish local state.
+    return jsonb_build_object(
+      'revision', v_revision,
+      'updated_at', v_updated_at,
+      'data', v_data,
+      'changes', '[]'::jsonb
+    );
+  end if;
+
   -- Push acknowledges the new head only. The client fetches journal entries
   -- through the paginated pull RPC, preventing an old offline cursor from
   -- producing an unbounded response from this write endpoint.
