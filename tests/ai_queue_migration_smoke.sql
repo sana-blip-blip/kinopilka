@@ -17,6 +17,8 @@ select set_config('request.headers', '{"x-kinopolka-room-token":"' || repeat('a'
 do $room_access_test$
 declare
   v_denied boolean := false;
+  v_journal_denied boolean := false;
+  v_internal_denied boolean := false;
   v_result jsonb;
 begin
   begin
@@ -26,6 +28,24 @@ begin
   end;
   if not v_denied then
     raise exception 'anon unexpectedly has direct SELECT on kinopolka_rooms';
+  end if;
+
+  begin
+    perform 1 from public.kinopolka_room_changes;
+  exception when insufficient_privilege then
+    v_journal_denied := true;
+  end;
+  if not v_journal_denied then
+    raise exception 'anon unexpectedly has direct access to the room change journal';
+  end if;
+
+  begin
+    perform public.kinopolka_sync_room_merge_internal('ci-room', '{"items":[]}'::jsonb, false);
+  exception when insufficient_privilege then
+    v_internal_denied := true;
+  end;
+  if not v_internal_denied then
+    raise exception 'anon unexpectedly can execute the internal room merge function';
   end if;
 
   v_result := public.kinopolka_sync_room('ci-room', '{"items":[]}'::jsonb, false);
@@ -437,6 +457,29 @@ begin
   end;
   if not v_denied then
     raise exception 'room head probe accepted a wrong room token';
+  end if;
+
+  v_denied := false;
+  begin
+    perform public.kinopolka_sync_room_delta(
+      'ci-room', '{"items":[]}'::jsonb,
+      '44444444-4444-4444-8444-444444444444', 0, false
+    );
+  exception when insufficient_privilege then
+    v_denied := true;
+  end;
+  if not v_denied then
+    raise exception 'delta push accepted a wrong room token';
+  end if;
+
+  v_denied := false;
+  begin
+    perform public.kinopolka_pull_room_changes('ci-room', 0, 10);
+  exception when insufficient_privilege then
+    v_denied := true;
+  end;
+  if not v_denied then
+    raise exception 'delta pull accepted a wrong room token';
   end if;
 end
 $wrong_token_test$;
