@@ -111,7 +111,7 @@ begin
     'changes', '[]'::jsonb
   );
 end;
-$;
+$$;
 
 -- Backward-compatible legacy RPC: old browser tabs still append a journal
 -- record, so delta clients never miss writes from an older client version.
@@ -123,7 +123,7 @@ create or replace function public.kinopolka_sync_room(
 language plpgsql
 security definer
 set search_path = pg_catalog, public
-as $
+as $$
 declare
   v_token text;
   v_result jsonb;
@@ -148,7 +148,7 @@ begin
 
   return v_result;
 end;
-$;
+$$;
 
 revoke all on function public.kinopolka_sync_room(text, jsonb, boolean) from public, authenticated;
 grant execute on function public.kinopolka_sync_room(text, jsonb, boolean) to anon;
