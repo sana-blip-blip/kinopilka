@@ -57,8 +57,8 @@ begin
     false
   );
   v_revision := (v_first->>'revision')::bigint;
-  if v_revision < 1 or jsonb_array_length(v_first->'changes') <> 1 then
-    raise exception 'delta push did not return its journal entry: %', v_first;
+  if v_revision < 1 or jsonb_array_length(v_first->'changes') <> 0 then
+    raise exception 'delta push response must stay bounded and return no journal page: %', v_first;
   end if;
 
   v_retry := public.kinopolka_sync_room_delta(
@@ -72,11 +72,13 @@ begin
     raise exception 'replayed change_id allocated another revision';
   end if;
 
-  v_pull := public.kinopolka_pull_room_changes('ci-room', v_revision - 1);
+  v_pull := public.kinopolka_pull_room_changes('ci-room', v_revision - 1, 1);
   if (v_pull->>'revision')::bigint <> v_revision
+     or (v_pull->>'next_revision')::bigint <> v_revision
+     or v_pull->>'has_more' <> 'false'
      or jsonb_array_length(v_pull->'changes') <> 1
      or v_pull->'changes'->0->'changes'->'items'->0->>'id' <> 'delta-check' then
-    raise exception 'delta pull did not return the ordered journal entry: %', v_pull;
+    raise exception 'paginated delta pull did not return the ordered journal entry: %', v_pull;
   end if;
 end
 $room_delta_test$;
