@@ -4029,6 +4029,7 @@
           const created = await initialResponse.json();
           if (!isCurrentCloudContext(syncContext)) return;
           if (!created || !Number.isSafeInteger(Number(created.revision))) throw new Error('Supabase не подтвердил создание комнаты.');
+          acknowledgeCloudDeltaPayload(initialPayload);
           cloudConfig.allowCreate = false;
           saveCloudConfig();
           // Pull the create journal entry from revision zero; response is small.
@@ -4055,7 +4056,7 @@
                 p_snapshot_revision: snapshotRevision,
               }),
             });
-            if (snapshotResponse.status === 404) throw Object.assign(new Error('snapshot page RPC unavailable'), { deltaUnavailable: true });
+            if (snapshotResponse.status === 404) throw Object.assign(new Error('Для первоначальной загрузки комнаты требуется миграция 202612210001_paginated_room_snapshot.sql.'), { snapshotUnavailable: true });
             if (!snapshotResponse.ok) {
               const detail = await snapshotResponse.text().catch(() => '');
               if (/room_snapshot_changed_restart/.test(detail) && snapshotRestartCount < 3) {
@@ -4171,6 +4172,11 @@
         if (showSuccessToast) showToast('Облако синхронизировано!');
       } catch (err) {
         if (!isCurrentCloudContext(syncContext)) return;
+        if (err && err.snapshotUnavailable) {
+          cloudStatus = { state: 'error', message: err.message, lastSync: cloudStatus.lastSync };
+          updateCloudUI();
+          return;
+        }
         if (err && err.deltaUnavailable) {
           cloudDeltaMode = 'legacy';
           cloudStatus = { state: 'offline', message: 'Сервер пока без delta-синхронизации. Используется совместимый режим.', lastSync: cloudStatus.lastSync };
