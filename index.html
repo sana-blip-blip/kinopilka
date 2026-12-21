@@ -4276,8 +4276,8 @@
       void diagLog('INFO', 'sync', 'sync.started', 'Начата delta-синхронизация', { cursor: getCloudRevision(), push_local: Boolean(pushLocal) });
       cloudStatus = { ...cloudStatus, state: 'syncing' };
       updateCloudUI();
+      let cursor = getCloudRevision();
       try {
-        let cursor = getCloudRevision();
         if (cursor === null && syncContext.allowCreate) {
           // Create a new room without asking PostgREST to echo the full library
           // back in one response. The journal is then pulled in bounded pages.
