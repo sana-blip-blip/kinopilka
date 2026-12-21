@@ -575,19 +575,18 @@
           </div>
         </div>
 
-        <!-- Sync Info -->
         <div class="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-900/50 space-y-2.5">
           <h4 class="text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
             <i data-lucide="users" class="w-4 h-4"></i>
-            Как редактировать вдвоём
+            Обмен данными между вами
           </h4>
           <p class="text-xs text-emerald-900/80 dark:text-emerald-200/80 leading-relaxed">
-            Сейчас данные хранятся в памяти этого браузера. Чтобы обменяться изменениями с парнем, нажмите <strong>«Скопировать данные»</strong> или скачайте файл и отправьте ему — при вставке работает <strong>умное слияние (Merge)</strong>, которое не затрёт чужие оценки!
+            Чтобы передать изменения партнёру, нажмите «Скопировать данные» или отправьте ему JSON-файл. На другом устройстве вставьте код ниже или загрузите файл и нажмите «Объединить». Оценки обоих сохранятся.
           </p>
           <div class="flex flex-wrap gap-2 pt-1">
             <button id="btnCopyJson" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 transition">
               <i data-lucide="copy" class="w-3.5 h-3.5"></i>
-              Скопировать код
+              Скопировать данные
             </button>
             <button id="btnExportJson" class="px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-1.5 hover:bg-emerald-50 dark:hover:bg-zinc-800 transition">
               <i data-lucide="download" class="w-3.5 h-3.5"></i>
@@ -600,19 +599,28 @@
           </div>
         </div>
 
-        <!-- Import / Merge -->
         <div class="space-y-2.5">
-          <h4 class="text-xs font-bold uppercase tracking-wider text-stone-400">Импорт и слияние изменений</h4>
-          <textarea id="importJsonArea" rows="3" placeholder="Вставьте сюда JSON-код от партнёра..." class="w-full p-3 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/40"></textarea>
+          <h4 class="text-xs font-bold uppercase tracking-wider text-stone-400">Объединить изменения партнёра</h4>
+          <textarea id="importJsonArea" rows="3" placeholder="Вставьте сюда код, который прислал партнёр..." class="w-full p-3 rounded-xl bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/40"></textarea>
           <div class="flex flex-wrap items-center gap-2">
-            <button id="btnMergeJson" class="px-3.5 py-2 rounded-xl bg-stone-900 dark:bg-emerald-600 text-white text-xs font-semibold hover:opacity-90 transition">
-              Объединить (умное слияние)
-            </button>
+            <button id="btnMergeJson" class="px-3.5 py-2 rounded-xl bg-stone-900 dark:bg-emerald-600 text-white text-xs font-semibold hover:opacity-90 transition">Объединить данные</button>
             <label class="px-3.5 py-2 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-semibold cursor-pointer hover:bg-stone-50 dark:hover:bg-zinc-800 transition">
-              Загрузить файл JSON
+              Выбрать JSON-файл
               <input id="importFileInput" type="file" accept=".json" class="hidden" />
             </label>
           </div>
+          <p class="text-[11px] text-stone-500 dark:text-zinc-400">Объединение добавляет новые записи и обновляет более свежие. Оно не удаляет данные, которых нет в файле.</p>
+        </div>
+
+        <div class="space-y-2.5 rounded-2xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/15 p-4">
+          <h4 class="text-xs font-bold text-amber-900 dark:text-amber-200">Восстановить библиотеку из резервной копии</h4>
+          <p class="text-xs leading-relaxed text-amber-900/80 dark:text-amber-100/80">Если старая база потерялась: сначала подключите новую базу Supabase, затем выберите резервный файл JSON здесь. Восстановление заменит текущую библиотеку на данные из файла. Делайте это до создания или подключения комнаты.</p>
+          <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold cursor-pointer">
+            <i data-lucide="folder-open" class="w-3.5 h-3.5"></i>
+            Выбрать резервную копию
+            <input id="restoreBackupInput" type="file" accept=".json,application/json" class="hidden" />
+          </label>
+          <p class="text-[10px] text-amber-900/70 dark:text-amber-200/70">После восстановления создайте новую комнату. Данные загрузятся в неё автоматически.</p>
         </div>
 
         <details class="rounded-xl border border-stone-300 dark:border-zinc-700 bg-stone-100 dark:bg-zinc-800/70 px-3 py-2 text-stone-700 dark:text-zinc-300">
@@ -1914,6 +1922,41 @@
       showToast(`Слияние готово: +${added} новых, обновлено ${updated}`);
     }
 
+    function restoreBackupPayload(payload) {
+      if (!payload || !Array.isArray(payload.items) || payload.items.length > 5000) {
+        throw new Error('Файл не похож на резервную копию Кинополки или содержит слишком много записей.');
+      }
+      if (cloudConfig && cloudConfig.enabled && cloudConfig.room) {
+        throw new Error('Сначала отключите текущую комнату. Для восстановления выберите новую базу и загрузите копию до создания новой комнаты.');
+      }
+      const now = Date.now();
+      const categories = sanitizeCategories(payload.categories);
+      const restoredItems = payload.items.map(item => sanitizeItem(item, categories)).filter(Boolean);
+      if (payload.items.length && !restoredItems.length) throw new Error('В файле не удалось прочитать ни одной записи.');
+      const currentDefaults = defaultState();
+      state = {
+        ...currentDefaults,
+        profiles: {
+          A: sanitizeProfile(payload.profiles && payload.profiles.A, currentDefaults.profiles.A.name, currentDefaults.profiles.A.emoji),
+          B: sanitizeProfile(payload.profiles && payload.profiles.B, currentDefaults.profiles.B.name, currentDefaults.profiles.B.emoji),
+        },
+        profilesUpdatedAt: now,
+        profilesFieldUpdatedAt: { A: now, B: now },
+        categories,
+        categoriesUpdatedAt: now,
+        items: restoredItems.map(item => ({
+          ...item,
+          updatedAt: now,
+          _fieldUpdatedAt: Object.fromEntries(Object.keys(item).filter(key => key !== '_fieldUpdatedAt').map(key => [key, now])),
+        })),
+        deletedIds: {},
+        deletedCategories: {},
+      };
+      saveState();
+      renderAll();
+      showToast(`Резервная копия восстановлена: ${restoredItems.length} записей`);
+    }
+
     // Event Listeners
     const switchProfile = (who) => {
       state.activeProfile = who;
@@ -2539,6 +2582,8 @@
     });
 
     const getExportObject = () => ({
+      app: 'kinopolka',
+      backupVersion: 1,
       exportedAt: new Date().toISOString(),
       profiles: state.profiles,
       categories: getCategories(),
@@ -2602,6 +2647,36 @@
           showToast('Не удалось прочитать файл JSON', 'error');
         }
       };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    document.getElementById('restoreBackupInput').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      if (file.size > 100 * 1024 * 1024) {
+        showToast('Файл слишком большой (максимум 100 МБ)', 'error');
+        e.target.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const payload = JSON.parse(reader.result);
+          if (!payload || !Array.isArray(payload.items)) throw new Error('В файле нет списка записей.');
+          openConfirm(
+            'Заменить текущую библиотеку?',
+            `Из резервной копии будет восстановлено до ${payload.items.length} записей, профили и категории. Текущие данные в этом браузере будут заменены. Продолжить?`,
+            () => {
+              try { restoreBackupPayload(payload); }
+              catch (err) { showToast(err.message || 'Не удалось восстановить копию', 'error'); }
+            }
+          );
+        } catch (err) {
+          showToast(err.message || 'Не удалось прочитать резервную копию', 'error');
+        }
+      };
+      reader.onerror = () => showToast('Не удалось прочитать файл', 'error');
       reader.readAsText(file);
       e.target.value = '';
     });
