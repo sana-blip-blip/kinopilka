@@ -1769,6 +1769,7 @@
         document.getElementById('profEmojiB').value = state.profiles.B.emoji;
         document.getElementById('profNameB').value = state.profiles.B.name;
         renderCategoryManager();
+        if (typeof renderDiagLogs === 'function') renderDiagLogs();
       }
 
       if (window.lucide) {
