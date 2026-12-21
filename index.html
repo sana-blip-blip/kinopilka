@@ -2498,7 +2498,7 @@
             state.items.forEach(it => {
               if (it.category === key) {
                 it.category = fallback;
-                it.updatedAt = Date.now();
+                it.updatedAt = nextItemTimestamp(it);
                 it._fieldUpdatedAt = { ...(it._fieldUpdatedAt || {}), category: it.updatedAt };
               }
             });
