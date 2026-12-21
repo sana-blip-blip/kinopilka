@@ -57,6 +57,13 @@ begin
   if v_result->>'updated_at' is null or v_result ? 'data' then
     raise exception 'room head probe must return only updated_at';
   end if;
+
+  v_result := public.kinopolka_room_snapshot_page('ci-room', null, 5, null);
+  if jsonb_array_length(v_result->'data'->'items') <> 1
+     or v_result->'data'->'items'->0->>'id' <> 'poster-check'
+     or v_result->>'has_more' <> 'false' then
+    raise exception 'paginated snapshot RPC did not return the first bounded page: %', v_result;
+  end if;
 end
 $room_access_test$;
 
