@@ -526,7 +526,7 @@
                 Онлайн-база на двоих (Supabase)
               </h4>
               <p class="text-[11px] text-emerald-800/80 dark:text-emerald-300/80 mt-0.5 leading-relaxed">
-                Подключите бесплатную базу — все оценки и новые фильмы будут сами появляться у вас обоих каждые 5 секунд.
+                Подключите бесплатную базу один раз: скопируйте готовый SQL, выполните его в Supabase и укажите URL с публичным ключом. Дальше синхронизация работает автоматически.
               </p>
             </div>
             <span id="cloudStatusBadge" class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/90 dark:bg-zinc-900 text-stone-500 dark:text-zinc-400 border border-stone-200 dark:border-zinc-700">Локально</span>
@@ -543,9 +543,9 @@
             </ol>
             <button type="button" id="btnCopySql" class="mt-2.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 transition">
               <i data-lucide="code-2" class="w-3.5 h-3.5"></i>
-              Скопировать полный SQL (новая база)
+              Скопировать SQL для подключения
             </button>
-            <p class="mt-1 text-[10px] leading-relaxed text-stone-500 dark:text-zinc-400">Полный SQL для нового проекта Supabase. Для уже работающей базы не запускайте его повторно: применяйте только ещё не установленные миграции из папки supabase/migrations по порядку.</p>
+            <p class="mt-1 text-[10px] leading-relaxed text-stone-500 dark:text-zinc-400">Для нового проекта: скопируйте весь SQL, вставьте в Supabase → SQL Editor и нажмите Run. Это единственная настройка базы, вручную запускать миграции не нужно. Уже подключённую базу повторно этим SQL не обновляйте.</p>
           </details>
 
           <div class="grid grid-cols-1 gap-2">
