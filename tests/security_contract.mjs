@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const sqlMatch = html.match(/const SUPABASE_SQL = (\"(?:\\\\.|[^\"\\\\])*\");/s);
-assert.ok(sqlMatch, 'copyable Supabase setup SQL must exist');
-const setupSql = JSON.parse(sqlMatch[1]).toLowerCase();
+const sqlStart = html.indexOf('const SUPABASE_SQL = "');
+const sqlEnd = html.indexOf('\";\\n\\n    let cloudConfig = loadCloudConfig();', sqlStart);
+assert.ok(sqlStart >= 0 && sqlEnd > sqlStart, 'copyable Supabase setup SQL must exist');
+const setupSql = JSON.parse(html.slice(sqlStart + 'const SUPABASE_SQL = '.length, sqlEnd + 1)).toLowerCase();
 
 assert.match(
   setupSql,
