@@ -58,7 +58,7 @@ const logicalClockStart = html.indexOf('function nextItemTimestamp(item)');
 const logicalClockEnd = html.indexOf('function itemFieldTimestamp(item, field)', logicalClockStart);
 assert.ok(logicalClockStart >= 0 && logicalClockEnd > logicalClockStart, 'logical item clock helper must exist');
 const logicalClockSandbox = { Date: { now: () => 100 } };
-runInNewContext(html.slice(logicalClockStart, logicalClockEnd) + '\\nthis.nextItemTimestamp = nextItemTimestamp;', logicalClockSandbox);
+runInNewContext(html.slice(logicalClockStart, logicalClockEnd) + '\nthis.nextItemTimestamp = nextItemTimestamp;', logicalClockSandbox);
 assert.equal(logicalClockSandbox.nextItemTimestamp({ updatedAt: 500, _fieldUpdatedAt: { ratingA: 700 } }), 701, 'local item edits must advance beyond remote field timestamps even when the device clock is behind');
 assert.equal(logicalClockSandbox.nextItemTimestamp({ updatedAt: 50, _fieldUpdatedAt: { ratingA: 60 } }), 101, 'logical item clock must still follow a newer local wall clock');
 
