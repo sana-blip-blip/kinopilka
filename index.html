@@ -4041,6 +4041,7 @@
           let afterId = null;
           let snapshotRevision = null;
           let hasMoreSnapshot = true;
+          let snapshotRestartCount = 0;
           const bootstrapItems = [];
           let snapshotMeta = null;
           while (hasMoreSnapshot) {
@@ -4055,7 +4056,19 @@
               }),
             });
             if (snapshotResponse.status === 404) throw Object.assign(new Error('snapshot page RPC unavailable'), { deltaUnavailable: true });
-            if (!snapshotResponse.ok) throw new Error(`Загрузка страницы библиотеки HTTP ${snapshotResponse.status}: ${(await snapshotResponse.text()).slice(0, 220)}`);
+            if (!snapshotResponse.ok) {
+              const detail = await snapshotResponse.text().catch(() => '');
+              if (/room_snapshot_changed_restart/.test(detail) && snapshotRestartCount < 3) {
+                // Restart the entire keyset walk against a fresh stable revision.
+                snapshotRestartCount += 1;
+                afterId = null;
+                snapshotRevision = null;
+                bootstrapItems.length = 0;
+                snapshotMeta = null;
+                continue;
+              }
+              throw new Error(`Загрузка страницы библиотеки HTTP ${snapshotResponse.status}: ${detail.slice(0, 220)}`);
+            }
             const snapshotPage = await snapshotResponse.json();
             if (!isCurrentCloudContext(syncContext)) return;
             if (!snapshotPage || !snapshotPage.data || !Array.isArray(snapshotPage.data.items)
