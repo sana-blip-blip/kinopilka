@@ -41,6 +41,8 @@ jobs:
         run: node tests/security_contract.mjs
       - name: Validate local diagnostics storage, UI, and redaction
         run: node tests/diagnostics_contract.mjs
+      - name: Validate server diagnostics integration and SQL contract
+        run: node tests/server_diagnostics_contract.mjs
       - name: Apply every SQL migration in filename order
         env:
           PGPASSWORD: postgres
