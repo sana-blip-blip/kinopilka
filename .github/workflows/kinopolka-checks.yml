@@ -48,6 +48,7 @@ jobs:
           psql -h localhost -U postgres -d kinopolka_test -v ON_ERROR_STOP=1 <<'SQL'
           create role anon nologin;
           create role authenticated nologin;
+          create role service_role nologin;
           create table public.kinopolka_rooms (
             room_id text primary key,
             access_token text,
@@ -63,6 +64,10 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d kinopolka_test -v ON_ERROR_STOP=1 -f tests/ai_queue_migration_smoke.sql
+      - name: Test server-side diagnostics logging and access control
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d kinopolka_test -v ON_ERROR_STOP=1 -f tests/server_diagnostics_smoke.sql
       - name: Test concurrent two-device room synchronization
         env:
           PGPASSWORD: postgres
