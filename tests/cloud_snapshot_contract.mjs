@@ -54,6 +54,14 @@ assert.equal(expandedPatch.items[0]._fieldUpdatedAt.title, 30, 'omitted title ti
 assert.equal(expandedPatch.items[0].ratingA, 9, 'included field must be patched');
 assert.equal(expandedPatch.items[0]._fieldUpdatedAt.ratingA, 31, 'included field timestamp must be applied');
 
+const logicalClockStart = html.indexOf('function nextItemTimestamp(item)');
+const logicalClockEnd = html.indexOf('function itemFieldTimestamp(item, field)', logicalClockStart);
+assert.ok(logicalClockStart >= 0 && logicalClockEnd > logicalClockStart, 'logical item clock helper must exist');
+const logicalClockSandbox = { Date: { now: () => 100 } };
+runInNewContext(html.slice(logicalClockStart, logicalClockEnd) + '\\nthis.nextItemTimestamp = nextItemTimestamp;', logicalClockSandbox);
+assert.equal(logicalClockSandbox.nextItemTimestamp({ updatedAt: 500, _fieldUpdatedAt: { ratingA: 700 } }), 701, 'local item edits must advance beyond remote field timestamps even when the device clock is behind');
+assert.equal(logicalClockSandbox.nextItemTimestamp({ updatedAt: 50, _fieldUpdatedAt: { ratingA: 60 } }), 101, 'logical item clock must still follow a newer local wall clock');
+
 const start = html.indexOf('function itemFieldTimestamp(item, field)');
 const end = html.indexOf('\n    let cloudPollTimer', start);
 assert.ok(start >= 0 && end > start, 'field acknowledgement helpers must exist');
