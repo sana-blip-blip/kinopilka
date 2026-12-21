@@ -12,6 +12,12 @@ assert.match(html, /cloudConfigEpoch \+= 1;/, 'room changes must invalidate in-f
 
 assert.match(html, /kinopolka_sync_room_delta/, 'client must use the revisioned delta push RPC');
 assert.match(html, /kinopolka_pull_room_changes/, 'client must use the paginated delta pull RPC');
+assert.match(html, /kinopolka_room_snapshot_page/, 'new clients must bootstrap existing rooms through paginated snapshot RPC');
+assert.match(html, /p_limit: 5/, 'bootstrap snapshot pages must stay small to bound poster response size');
+assert.match(html, /p_snapshot_revision: snapshotRevision/, 'snapshot pages must share one captured room revision');
+assert.match(html, /room_snapshot_changed_restart/, 'server must reject a snapshot whose revision changed between pages');
+assert.match(html, /if \(cursor === null && syncContext\.allowCreate\)/, 'new room creation must avoid echoing a full snapshot response');
+
 assert.match(html, /CLOUD_REVISION_KEY/, 'client must persist a per-room revision cursor');
 assert.match(html, /CLOUD_PENDING_KEY/, 'client must persist retryable idempotent push payloads');
 assert.match(html, /p_limit: 250/, 'client must bound journal pull pages');
