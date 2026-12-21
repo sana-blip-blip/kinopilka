@@ -2076,7 +2076,7 @@
         const order = ['planned', 'watching', 'watched'];
         const nextIdx = (order.indexOf(item.status) + 1) % order.length;
         item.status = order[nextIdx];
-        item.updatedAt = Date.now();
+        item.updatedAt = nextItemTimestamp(item);
         item._fieldUpdatedAt = { ...(item._fieldUpdatedAt || {}), status: item.updatedAt };
         saveState();
         renderAll();
@@ -2202,7 +2202,8 @@
       const epCurRaw = document.getElementById('fEpCurrent').value;
       const epTotRaw = document.getElementById('fEpTotal').value;
 
-      const editTimestamp = Date.now();
+      const existingForTimestamp = id ? state.items.find(item => item.id === id) : null;
+      const editTimestamp = nextItemTimestamp(existingForTimestamp);
       const data = {
         title,
         category: document.getElementById('fCategory').value,
@@ -2853,6 +2854,14 @@
         && context.room === cloudConfig.room
         && context.roomToken === cloudConfig.roomToken
       );
+    }
+
+    function nextItemTimestamp(item) {
+      const previousTimes = item && item._fieldUpdatedAt && typeof item._fieldUpdatedAt === 'object'
+        ? Object.values(item._fieldUpdatedAt).map(Number).filter(value => Number.isFinite(value) && value >= 0)
+        : [];
+      const previousUpdatedAt = Number(item && item.updatedAt);
+      return Math.max(Date.now(), Number.isFinite(previousUpdatedAt) ? previousUpdatedAt : 0, ...previousTimes) + 1;
     }
 
     function itemFieldTimestamp(item, field) {
