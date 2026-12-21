@@ -310,6 +310,29 @@
                   </div>
                 </div>
       </div>
+
+      <div class="bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+        <div class="flex items-center justify-between gap-3">
+          <div><h3 class="text-sm font-bold">Диагностика и логи</h3><p class="text-[11px] text-stone-500 dark:text-zinc-400 mt-0.5">Локальный журнал. Секреты и содержимое карточек не сохраняются.</p></div>
+          <span id="diagLogCount" class="text-xs font-semibold text-stone-500 dark:text-zinc-400">0 событий</span>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div class="rounded-xl bg-stone-50 dark:bg-zinc-800 p-2"><div id="diagInfoCount" class="text-lg font-bold text-emerald-600">0</div><div class="text-[10px] text-stone-500">INFO</div></div>
+          <div class="rounded-xl bg-stone-50 dark:bg-zinc-800 p-2"><div id="diagWarnCount" class="text-lg font-bold text-amber-600">0</div><div class="text-[10px] text-stone-500">WARN</div></div>
+          <div class="rounded-xl bg-stone-50 dark:bg-zinc-800 p-2"><div id="diagErrorCount" class="text-lg font-bold text-rose-600">0</div><div class="text-[10px] text-stone-500">ERROR</div></div>
+          <div class="rounded-xl bg-stone-50 dark:bg-zinc-800 p-2"><div id="diagFatalCount" class="text-lg font-bold text-rose-800 dark:text-rose-300">0</div><div class="text-[10px] text-stone-500">FATAL</div></div>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <select id="diagLevelFilter" class="px-2.5 py-2 rounded-lg border border-stone-200 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-800 text-xs"><option value="all">Все уровни</option><option>DEBUG</option><option>INFO</option><option>WARN</option><option>ERROR</option><option>FATAL</option></select>
+          <select id="diagCategoryFilter" class="px-2.5 py-2 rounded-lg border border-stone-200 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-800 text-xs"><option value="all">Все категории</option><option>sync</option><option>network</option><option>room</option><option>app</option><option>storage</option><option>runtime</option><option>invite</option></select>
+          <button type="button" id="btnDiagRefresh" class="px-3 py-2 rounded-lg bg-stone-100 dark:bg-zinc-800 text-xs font-semibold">Обновить</button>
+          <button type="button" id="btnDiagExportJson" class="px-3 py-2 rounded-lg bg-violet-600 text-white text-xs font-semibold">Экспорт JSON</button>
+          <button type="button" id="btnDiagExportTxt" class="px-3 py-2 rounded-lg bg-stone-100 dark:bg-zinc-800 text-xs font-semibold">Экспорт TXT</button>
+          <button type="button" id="btnDiagClear" class="px-3 py-2 rounded-lg border border-rose-200 dark:border-rose-900 text-rose-600 text-xs font-semibold">Очистить логи</button>
+        </div>
+        <div id="diagLogList" class="max-h-96 overflow-y-auto rounded-xl border border-stone-200 dark:border-zinc-800 divide-y divide-stone-100 dark:divide-zinc-800"><div class="p-3 text-xs text-stone-500">Журнал загружается…</div></div>
+        <p class="text-[10px] leading-relaxed text-stone-400">Хранение только в этом браузере (IndexedDB, максимум 5 000 событий). Перед отправкой JSON проверь его содержимое.</p>
+      </div>
     </section>
 
   </main>
@@ -2630,6 +2653,209 @@
       }
     });
 
+    // ===== Local diagnostics =====
+    const DIAG_DB_NAME = 'kinopolka_diagnostics_v1';
+    const DIAG_STORE_NAME = 'events';
+    const DIAG_MAX_EVENTS = 5000;
+    const DIAG_DEVICE_KEY = 'kinopolka_diag_device_v1';
+    const DIAG_SESSION_KEY = 'kinopolka_diag_session_v1';
+    const diagMemoryFallback = [];
+    let diagDbPromise = null;
+    let diagCurrentCorrelationId = null;
+    let diagRefreshTimer = null;
+
+    function diagRandomId(prefix) {
+      try { return prefix + '-' + crypto.randomUUID(); }
+      catch { return prefix + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }
+    }
+    function diagPersistentId(key, prefix, storage) {
+      try {
+        let value = storage.getItem(key);
+        if (!value) { value = diagRandomId(prefix); storage.setItem(key, value); }
+        return value;
+      } catch { return diagRandomId(prefix); }
+    }
+    const diagDeviceId = diagPersistentId(DIAG_DEVICE_KEY, 'device', localStorage);
+    const diagSessionId = diagPersistentId(DIAG_SESSION_KEY, 'session', sessionStorage);
+
+    function diagSanitize(value, depth = 0) {
+      if (depth > 4) return '[depth-limited]';
+      if (value === null || typeof value === 'boolean' || typeof value === 'number') return value;
+      if (typeof value === 'string') {
+        return value
+          .replace(/(authorization|apikey|api_key|access_token|refresh_token|roomToken|service_role)(\\s*[:=]\\s*)[^\\s,;]+/gi, '$1$2[REDACTED]')
+          .replace(/(eyJ[a-zA-Z0-9_-]{20,}|sb_(?:publishable|secret)_[a-zA-Z0-9_-]+)/g, '[REDACTED_KEY]')
+          .replace(/#sync=[^\\s&]+/gi, '#sync=[REDACTED]')
+          .slice(0, 1200);
+      }
+      if (Array.isArray(value)) return value.slice(0, 30).map(entry => diagSanitize(entry, depth + 1));
+      if (typeof value === 'object') {
+        const out = {};
+        for (const [key, entry] of Object.entries(value).slice(0, 40)) {
+          out[key] = /token|secret|password|authorization|apikey|api_key|poster|base64|comment|note|description|profile.?name/i.test(key)
+            ? '[REDACTED]' : diagSanitize(entry, depth + 1);
+        }
+        return out;
+      }
+      return String(value).slice(0, 200);
+    }
+
+    function diagOpenDb() {
+      if (diagDbPromise) return diagDbPromise;
+      diagDbPromise = new Promise((resolve, reject) => {
+        if (!('indexedDB' in window)) return reject(new Error('IndexedDB unavailable'));
+        const request = indexedDB.open(DIAG_DB_NAME, 1);
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          if (!db.objectStoreNames.contains(DIAG_STORE_NAME)) {
+            const store = db.createObjectStore(DIAG_STORE_NAME, { keyPath: 'id' });
+            store.createIndex('timestamp', 'timestamp', { unique: false });
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error('IndexedDB open failed'));
+        request.onblocked = () => reject(new Error('IndexedDB upgrade blocked'));
+      });
+      return diagDbPromise;
+    }
+
+    async function diagHashRoom(room) {
+      try {
+        const bytes = new TextEncoder().encode(String(room));
+        const digest = await crypto.subtle.digest('SHA-256', bytes);
+        return Array.from(new Uint8Array(digest)).slice(0, 12).map(v => v.toString(16).padStart(2, '0')).join('');
+      } catch { return 'room-present'; }
+    }
+
+    async function diagLog(level, category, event, message, details = {}, correlationId = diagCurrentCorrelationId) {
+      const record = {
+        id: diagRandomId('log'), timestamp: new Date().toISOString(),
+        level: String(level || 'INFO').toUpperCase(), category: String(category || 'app').slice(0, 32),
+        event: String(event || 'event').slice(0, 100), message: String(message || '').slice(0, 1200),
+        device_id: diagDeviceId, session_id: diagSessionId,
+        room_hash: cloudConfig && cloudConfig.room ? await diagHashRoom(cloudConfig.room) : null,
+        correlation_id: correlationId || null, details: diagSanitize(details || {}),
+      };
+      try {
+        const db = await diagOpenDb();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(DIAG_STORE_NAME, 'readwrite');
+          tx.objectStore(DIAG_STORE_NAME).put(record);
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error || new Error('IndexedDB write failed'));
+          tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
+        });
+        await diagTrim();
+      } catch {
+        diagMemoryFallback.push(record);
+        if (diagMemoryFallback.length > 200) diagMemoryFallback.shift();
+      }
+      if (!document.getElementById('settingsView')?.classList.contains('hidden')) {
+        clearTimeout(diagRefreshTimer);
+        diagRefreshTimer = setTimeout(() => renderDiagLogs(), 180);
+      }
+      return record.id;
+    }
+
+    async function diagTrim() {
+      const db = await diagOpenDb();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(DIAG_STORE_NAME, 'readwrite');
+        const cursor = tx.objectStore(DIAG_STORE_NAME).index('timestamp').openCursor(null, 'prev');
+        let count = 0;
+        cursor.onsuccess = () => {
+          const current = cursor.result;
+          if (!current) return;
+          count += 1;
+          if (count > DIAG_MAX_EVENTS) current.delete();
+          current.continue();
+        };
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error || new Error('IndexedDB trim failed'));
+      });
+    }
+
+    async function diagReadAll() {
+      try {
+        const db = await diagOpenDb();
+        const records = await new Promise((resolve, reject) => {
+          const tx = db.transaction(DIAG_STORE_NAME, 'readonly');
+          const request = tx.objectStore(DIAG_STORE_NAME).getAll();
+          request.onsuccess = () => resolve(request.result || []);
+          request.onerror = () => reject(request.error);
+        });
+        return records.concat(diagMemoryFallback).sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, DIAG_MAX_EVENTS);
+      } catch {
+        return diagMemoryFallback.slice().sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+      }
+    }
+
+    async function renderDiagLogs() {
+      const list = document.getElementById('diagLogList');
+      if (!list) return;
+      const all = await diagReadAll();
+      const level = document.getElementById('diagLevelFilter')?.value || 'all';
+      const category = document.getElementById('diagCategoryFilter')?.value || 'all';
+      const visible = all.filter(item => (level === 'all' || item.level === level) && (category === 'all' || item.category === category));
+      const count = key => all.filter(item => item.level === key).length;
+      document.getElementById('diagLogCount').textContent = all.length + ' событий';
+      document.getElementById('diagInfoCount').textContent = count('INFO');
+      document.getElementById('diagWarnCount').textContent = count('WARN');
+      document.getElementById('diagErrorCount').textContent = count('ERROR');
+      document.getElementById('diagFatalCount').textContent = count('FATAL');
+      list.replaceChildren();
+      if (!visible.length) {
+        const empty = document.createElement('div'); empty.className = 'p-3 text-xs text-stone-500';
+        empty.textContent = 'Событий по выбранному фильтру нет.'; list.appendChild(empty); return;
+      }
+      visible.slice(0, 250).forEach(item => {
+        const row = document.createElement('details'); row.className = 'p-3 text-xs';
+        const summary = document.createElement('summary'); summary.className = 'cursor-pointer flex flex-wrap items-center gap-2';
+        const badge = document.createElement('span');
+        badge.className = 'font-bold ' + (item.level === 'ERROR' || item.level === 'FATAL' ? 'text-rose-600' : item.level === 'WARN' ? 'text-amber-600' : 'text-emerald-600');
+        badge.textContent = item.level;
+        const title = document.createElement('span'); title.className = 'font-semibold'; title.textContent = item.event;
+        const time = document.createElement('span'); time.className = 'ml-auto text-stone-400'; time.textContent = new Date(item.timestamp).toLocaleString('ru-RU');
+        summary.append(badge, title, time);
+        const msg = document.createElement('p'); msg.className = 'mt-2 text-stone-600 dark:text-zinc-300 break-words'; msg.textContent = item.message;
+        const meta = document.createElement('pre'); meta.className = 'mt-2 p-2 rounded-lg bg-stone-50 dark:bg-zinc-800 overflow-x-auto text-[10px] whitespace-pre-wrap break-words';
+        meta.textContent = JSON.stringify({ device_id: item.device_id, session_id: item.session_id, room_hash: item.room_hash, correlation_id: item.correlation_id, details: item.details }, null, 2);
+        row.append(summary, msg, meta); list.appendChild(row);
+      });
+    }
+
+    async function exportDiagLogs(format) {
+      const records = await diagReadAll();
+      const payload = format === 'json'
+        ? JSON.stringify({ exported_at: new Date().toISOString(), app: 'Кинополка', device_id: diagDeviceId, events: records }, null, 2)
+        : records.map(item => `[${item.timestamp}] ${item.level} ${item.category} ${item.event} | ${item.message} | ${JSON.stringify(item.details)}`).join('\\n');
+      downloadFile(`kinopolka-diagnostics-${new Date().toISOString().slice(0, 10)}.${format === 'json' ? 'json' : 'txt'}`, payload, format === 'json' ? 'application/json' : 'text/plain;charset=utf-8');
+    }
+
+    async function diagClearAll() {
+      try {
+        const db = await diagOpenDb();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(DIAG_STORE_NAME, 'readwrite');
+          tx.objectStore(DIAG_STORE_NAME).clear();
+          tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+        });
+      } catch {}
+      diagMemoryFallback.length = 0;
+      await diagLog('INFO', 'storage', 'diagnostics.cleared', 'Локальный журнал очищен');
+      await renderDiagLogs();
+    }
+
+    window.addEventListener('error', event => diagLog('ERROR', 'runtime', 'runtime.error', event.message || 'Необработанная ошибка JavaScript', {
+      filename: event.filename ? String(event.filename).split('/').pop() : '', line: event.lineno || null, column: event.colno || null,
+    }));
+    window.addEventListener('unhandledrejection', event => {
+      const reason = event.reason;
+      diagLog('ERROR', 'runtime', 'runtime.unhandled_rejection', reason && reason.message ? reason.message : String(reason || 'Unhandled rejection'));
+    });
+    window.addEventListener('offline', () => diagLog('WARN', 'network', 'network.offline', 'Браузер сообщил об отключении сети'));
+    window.addEventListener('online', () => diagLog('INFO', 'network', 'network.online', 'Сетевое соединение восстановлено'));
+
     // ===== Cloud Sync (Supabase REST) =====
     const CLOUD_KEY = 'kinopolka_cloud_cfg_v1';
     const CLOUD_POSTER_ACK_KEY = 'kinopolka_cloud_poster_ack_v1';
@@ -4344,6 +4570,15 @@
       cloudStatus = { state: 'offline', message: 'Отключено — изменения сохраняются только локально.', lastSync: null };
       updateCloudUI();
       showToast('Облако отключено');
+    });
+
+    document.getElementById('btnDiagRefresh').addEventListener('click', renderDiagLogs);
+    document.getElementById('diagLevelFilter').addEventListener('change', renderDiagLogs);
+    document.getElementById('diagCategoryFilter').addEventListener('change', renderDiagLogs);
+    document.getElementById('btnDiagExportJson').addEventListener('click', () => exportDiagLogs('json'));
+    document.getElementById('btnDiagExportTxt').addEventListener('click', () => exportDiagLogs('txt'));
+    document.getElementById('btnDiagClear').addEventListener('click', () => {
+      if (confirm('Удалить все локальные диагностические события?')) diagClearAll();
     });
 
     // Initial render
