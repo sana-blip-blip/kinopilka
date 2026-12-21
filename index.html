@@ -2683,9 +2683,9 @@
       if (value === null || typeof value === 'boolean' || typeof value === 'number') return value;
       if (typeof value === 'string') {
         return value
-          .replace(/(authorization|apikey|api_key|access_token|refresh_token|roomToken|service_role)(\\s*[:=]\\s*)[^\\s,;]+/gi, '$1$2[REDACTED]')
+          .replace(/(authorization|apikey|api_key|access_token|refresh_token|roomToken|service_role)(\s*[:=]\s*)[^\s,;]+/gi, '$1$2[REDACTED]')
           .replace(/(eyJ[a-zA-Z0-9_-]{20,}|sb_(?:publishable|secret)_[a-zA-Z0-9_-]+)/g, '[REDACTED_KEY]')
-          .replace(/#sync=[^\\s&]+/gi, '#sync=[REDACTED]')
+          .replace(/#sync=[^\s&]+/gi, '#sync=[REDACTED]')
           .slice(0, 1200);
       }
       if (Array.isArray(value)) return value.slice(0, 30).map(entry => diagSanitize(entry, depth + 1));
@@ -4130,6 +4130,8 @@
         allowCreate: Boolean(cloudConfig.allowCreate),
       };
       cloudBusy = true;
+      diagCurrentCorrelationId = diagRandomId('sync');
+      void diagLog('INFO', 'sync', 'sync.started', 'Начата синхронизация в совместимом режиме', { room_connected: true });
       cloudStatus = { ...cloudStatus, state: 'syncing' };
       updateCloudUI();
 
@@ -4148,6 +4150,7 @@
           deletedIds: state.deletedIds || {},
           deletedCategories: state.deletedCategories || {},
         };
+        void diagLog('INFO', 'sync', 'sync.legacy_push.started', 'Отправка совместимого снимка', { item_count: snapshot.items.length });
         const response = await fetch(`${syncContext.url}/rest/v1/rpc/kinopolka_sync_room`, {
           method: 'POST',
           headers: sbHeaders({ 'Accept': 'application/json', 'Prefer': 'return=representation' }),
@@ -4167,6 +4170,7 @@
           }
           throw new Error(`Ошибка атомарной синхронизации HTTP ${response.status}: ${detail.slice(0, 240)}`);
         }
+        void diagLog('INFO', 'network', 'sync.legacy_push.response', 'Получен ответ совместимой синхронизации', { http_status: response.status, content_length: response.headers.get('content-length') });
         const result = await response.json();
         if (!isCurrentCloudContext(syncContext)) return;
         if (!result || !result.data || !Array.isArray(result.data.items)) {
@@ -4189,11 +4193,15 @@
         const nowTime = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         cloudStatus = { state: 'online', message: `Синхронизировано в ${nowTime} · комната «${cloudConfig.room}»`, lastSync: Date.now() };
         updateCloudUI();
+        void diagLog('INFO', 'sync', 'sync.completed', 'Совместимая синхронизация завершена', { item_count: state.items.length, result: 'success' });
+        diagCurrentCorrelationId = null;
         if (showSuccessToast) showToast('Облако синхронизировано!');
       } catch (err) {
         if (!isCurrentCloudContext(syncContext)) return;
         const rawMsg = err && err.message ? String(err.message) : 'неизвестная ошибка';
         cloudStatus = { state: 'error', message: `Ошибка Supabase: ${rawMsg}`, lastSync: cloudStatus.lastSync };
+        void diagLog('ERROR', 'sync', 'sync.failed', rawMsg, { mode: 'legacy', error_name: err && err.name ? err.name : 'Error' });
+        diagCurrentCorrelationId = null;
         updateCloudUI();
         if (showSuccessToast) showToast('Ошибка синхронизации с облаком', 'error');
       } finally {
@@ -4227,6 +4235,8 @@
         roomToken: cloudConfig.roomToken, allowCreate: Boolean(cloudConfig.allowCreate),
       };
       cloudBusy = true;
+      diagCurrentCorrelationId = diagRandomId('sync');
+      void diagLog('INFO', 'sync', 'sync.started', 'Начата delta-синхронизация', { cursor: getCloudRevision(), push_local: Boolean(pushLocal) });
       cloudStatus = { ...cloudStatus, state: 'syncing' };
       updateCloudUI();
       try {
@@ -4296,6 +4306,7 @@
               }
               throw new Error(`Загрузка страницы библиотеки HTTP ${snapshotResponse.status}: ${detail.slice(0, 220)}`);
             }
+            void diagLog('INFO', 'snapshot', 'snapshot.page.received', 'Получена страница первоначального снимка', { http_status: snapshotResponse.status, content_length: snapshotResponse.headers.get('content-length'), page_limit: 5, after_id_present: Boolean(afterId) });
             const snapshotPage = await snapshotResponse.json();
             if (!isCurrentCloudContext(syncContext)) return;
             if (!snapshotPage || !snapshotPage.data || !Array.isArray(snapshotPage.data.items)
@@ -4311,6 +4322,7 @@
             const changed = mergeRemoteData(snapshotPage.data);
             if (changed) renderAll();
             saveState(true);
+            void diagLog('INFO', 'snapshot', 'snapshot.page.applied', 'Страница снимка применена и сохранена локально', { item_count: snapshotPage.data.items.length, snapshot_revision: snapshotRevision, has_more: snapshotPage.has_more === true });
             hasMoreSnapshot = snapshotPage.has_more === true;
             if (hasMoreSnapshot) {
               const nextAfterId = String(snapshotPage.next_after_id || '');
@@ -4342,6 +4354,7 @@
             }
           }
           if (pending) {
+            void diagLog('INFO', 'sync', 'sync.push.started', 'Отправка локальных изменений', { item_count: Array.isArray(pending.payload.items) ? pending.payload.items.length : 0, change_id: pending.id });
             const pushResponse = await fetch(`${syncContext.url}/rest/v1/rpc/kinopolka_sync_room_delta`, {
               method: 'POST',
               headers: sbHeaders({ 'Accept': 'application/json' }),
@@ -4353,6 +4366,7 @@
             });
             if (pushResponse.status === 404) throw Object.assign(new Error('delta RPC unavailable'), { deltaUnavailable: true });
             if (!pushResponse.ok) throw new Error(`Отправка изменений HTTP ${pushResponse.status}: ${(await pushResponse.text()).slice(0, 220)}`);
+            void diagLog('INFO', 'network', 'sync.push.response', 'Получено подтверждение push', { http_status: pushResponse.status, content_length: pushResponse.headers.get('content-length'), change_id: pending.id });
             const pushResult = await pushResponse.json();
             if (!isCurrentCloudContext(syncContext)) return;
             acknowledgeCloudDeltaPayload(pending.payload);
@@ -4372,12 +4386,14 @@
           });
           if (pullResponse.status === 404) throw Object.assign(new Error('paginated pull RPC unavailable'), { deltaUnavailable: true });
           if (!pullResponse.ok) throw new Error(`Получение изменений HTTP ${pullResponse.status}: ${(await pullResponse.text()).slice(0, 220)}`);
+          void diagLog('INFO', 'network', 'sync.pull.response', 'Получен ответ pull страницы журнала', { http_status: pullResponse.status, content_length: pullResponse.headers.get('content-length'), cursor });
           const page = await pullResponse.json();
           if (!isCurrentCloudContext(syncContext)) return;
           if (!page || !Array.isArray(page.changes) || !Number.isSafeInteger(Number(page.next_revision))) {
             throw new Error('Supabase вернул некорректную страницу журнала изменений.');
           }
           applyCloudJournalPage(page.changes);
+          void diagLog('INFO', 'sync', 'sync.pull.applied', 'Изменения журнала применены', { changes_count: page.changes.length, revision_from: cursor, revision_to: page.next_revision });
           const nextRevision = Number(page.next_revision);
           if (nextRevision < cursor || (page.changes.length && nextRevision === cursor)) {
             throw new Error('Нарушен порядок revision в журнале изменений.');
@@ -4395,6 +4411,8 @@
         const nowTime = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         cloudStatus = { state: 'online', message: `Синхронизировано в ${nowTime} · комната «${cloudConfig.room}»`, lastSync: Date.now() };
         updateCloudUI();
+        void diagLog('INFO', 'sync', 'sync.completed', 'Delta-синхронизация завершена', { item_count: state.items.length, revision: cursor, result: 'success' });
+        diagCurrentCorrelationId = null;
         if (showSuccessToast) showToast('Облако синхронизировано!');
       } catch (err) {
         if (!isCurrentCloudContext(syncContext)) return;
@@ -4409,7 +4427,10 @@
           updateCloudUI();
           return cloudSyncLegacyNow(showSuccessToast);
         }
-        cloudStatus = { state: 'error', message: `Ошибка Supabase: ${err && err.message ? err.message : 'неизвестная ошибка'}`, lastSync: cloudStatus.lastSync };
+        const syncErrorMessage = err && err.message ? err.message : 'неизвестная ошибка';
+        cloudStatus = { state: 'error', message: `Ошибка Supabase: ${syncErrorMessage}`, lastSync: cloudStatus.lastSync };
+        void diagLog('ERROR', 'sync', 'sync.failed', syncErrorMessage, { error_name: err && err.name ? err.name : 'Error', cursor, mode: 'delta' });
+        diagCurrentCorrelationId = null;
         updateCloudUI();
         if (showSuccessToast) showToast('Ошибка синхронизации с облаком', 'error');
       } finally {
