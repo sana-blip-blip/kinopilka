@@ -3585,9 +3585,14 @@
           document.getElementById('sbRoom').value = decodedRoom;
           saveCloudConfig();
           history.replaceState(null, '', location.pathname + location.search);
+          void diagLog('INFO', 'invite', 'invite.accepted', 'Пригласительная ссылка обработана', { room_connected: true });
           showToast('Облачная комната подключена по ссылке!');
+        } else {
+          void diagLog('WARN', 'invite', 'invite.invalid', 'Пригласительная ссылка не прошла проверку формата');
         }
-      } catch (e) {}
+      } catch (e) {
+        void diagLog('ERROR', 'invite', 'invite.parse_failed', e && e.message ? e.message : 'Не удалось обработать приглашение');
+      }
     }
 
     function updateCloudUI() {
@@ -4493,11 +4498,13 @@
         }
       } catch (err) {
         if (!isCurrentCloudContext(probeContext)) return;
+        const probeError = err && err.message ? err.message : 'неизвестная ошибка';
         cloudStatus = {
           state: 'error',
-          message: `Ошибка проверки облака: ${err && err.message ? err.message : 'неизвестная ошибка'}`,
+          message: `Ошибка проверки облака: ${probeError}`,
           lastSync: cloudStatus.lastSync,
         };
+        void diagLog('ERROR', 'network', 'sync.head_probe.failed', probeError, { error_name: err && err.name ? err.name : 'Error' });
         updateCloudUI();
       }
     }
@@ -4556,6 +4563,7 @@
       cloudSyncPending = false;
       cloudDeltaMode = 'unknown';
       cloudConfig = { url, key, room, roomToken, enabled: true, allowCreate: true };
+      void diagLog('INFO', 'room', 'room.create.started', 'Начато создание облачной комнаты', { room_name_present: Boolean(roomBase) });
       lastRemoteUpdatedAt = '';
       document.getElementById('sbRoom').value = room;
       saveCloudConfig();
@@ -4584,6 +4592,7 @@
       cloudConfigEpoch += 1;
       cloudSyncPending = false;
       cloudConfig.enabled = false;
+      void diagLog('WARN', 'room', 'room.disconnected', 'Облачная комната отключена пользователем');
       lastRemoteUpdatedAt = '';
       clearRoomState();
       renderAll();
@@ -4611,6 +4620,7 @@
     }
     renderAll();
     updateCloudUI();
+    void diagLog('INFO', 'app', 'app.started', 'Приложение запущено', { online: navigator.onLine, cloud_enabled: Boolean(cloudConfig.enabled) });
     if (cloudConfig.enabled) {
       startCloudPolling();
       cloudSyncNow(false);
