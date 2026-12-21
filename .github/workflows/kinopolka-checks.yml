@@ -37,6 +37,8 @@ jobs:
         run: node tests/ai_enrichment_contract.mjs
       - name: Check cloud poster snapshot contract
         run: node tests/cloud_snapshot_contract.mjs
+      - name: Check JSON backup restore flow
+        run: node tests/backup_restore_contract.mjs
       - name: Check Supabase room access security contract
         run: node tests/security_contract.mjs
       - name: Validate local diagnostics storage, UI, and redaction
