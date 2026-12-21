@@ -2758,6 +2758,36 @@
       return record.id;
     }
 
+    async function diagReportServerFailure(event, error, correlationId = diagCurrentCorrelationId) {
+      // This is a separate request: an RPC transaction that failed has already
+      // rolled back, so its error cannot be persisted from inside that transaction.
+      if (!cloudConfig || !cloudConfig.enabled || !cloudConfig.url || !cloudConfig.room
+          || !isValidRoomToken(cloudConfig.roomToken)) return;
+      const message = error && error.message ? String(error.message) : String(error || '');
+      const status = message.match(/HTTP\s+(\d{3})/i);
+      const sqlstate = message.match(/(?:SQLSTATE|sqlstate)[\s:=]+([0-9A-Z]{5})/i);
+      const errorCode = sqlstate ? 'SQLSTATE_' + sqlstate[1].toUpperCase()
+        : status ? 'HTTP_' + status[1]
+          : error && error.name === 'TypeError' ? 'NETWORK_ERROR'
+            : error && error.name ? 'CLIENT_EXCEPTION' : 'UNKNOWN';
+      try {
+        await fetch(`${cloudConfig.url}/rest/v1/rpc/kinopolka_report_client_event`, {
+          method: 'POST',
+          headers: sbHeaders({ 'Accept': 'application/json' }),
+          body: JSON.stringify({
+            p_room_id: cloudConfig.room,
+            p_event: event,
+            p_error_code: errorCode,
+            p_correlation_id: correlationId || null,
+            p_device_id: diagDeviceId,
+            p_session_id: diagSessionId,
+          }),
+        });
+      } catch {
+        // Never recurse into diagnostics when the diagnostics endpoint is down.
+      }
+    }
+
     async function diagTrim() {
       const db = await diagOpenDb();
       await new Promise((resolve, reject) => {
@@ -4207,6 +4237,7 @@
         const rawMsg = err && err.message ? String(err.message) : 'неизвестная ошибка';
         cloudStatus = { state: 'error', message: `Ошибка Supabase: ${rawMsg}`, lastSync: cloudStatus.lastSync };
         void diagLog('ERROR', 'sync', 'sync.failed', rawMsg, { mode: 'legacy', error_name: err && err.name ? err.name : 'Error' });
+        void diagReportServerFailure('sync.failed', err);
         diagCurrentCorrelationId = null;
         updateCloudUI();
         if (showSuccessToast) showToast('Ошибка синхронизации с облаком', 'error');
@@ -4423,6 +4454,7 @@
       } catch (err) {
         if (!isCurrentCloudContext(syncContext)) return;
         if (err && err.snapshotUnavailable) {
+          void diagReportServerFailure('sync.snapshot.failed', err);
           cloudStatus = { state: 'error', message: err.message, lastSync: cloudStatus.lastSync };
           updateCloudUI();
           return;
@@ -4436,6 +4468,7 @@
         const syncErrorMessage = err && err.message ? err.message : 'неизвестная ошибка';
         cloudStatus = { state: 'error', message: `Ошибка Supabase: ${syncErrorMessage}`, lastSync: cloudStatus.lastSync };
         void diagLog('ERROR', 'sync', 'sync.failed', syncErrorMessage, { error_name: err && err.name ? err.name : 'Error', cursor, mode: 'delta' });
+        void diagReportServerFailure('sync.failed', err);
         diagCurrentCorrelationId = null;
         updateCloudUI();
         if (showSuccessToast) showToast('Ошибка синхронизации с облаком', 'error');
@@ -4506,6 +4539,7 @@
           lastSync: cloudStatus.lastSync,
         };
         void diagLog('ERROR', 'network', 'sync.head_probe.failed', probeError, { error_name: err && err.name ? err.name : 'Error' });
+        void diagReportServerFailure('sync.head_probe.failed', err);
         updateCloudUI();
       }
     }
