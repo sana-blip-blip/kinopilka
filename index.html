@@ -4005,51 +4005,91 @@
       updateCloudUI();
       try {
         let cursor = getCloudRevision();
-        if (cursor === null) {
-          // Existing rooms are bootstrapped by a read-only-in-effect empty merge.
-          // New rooms send their current local state exactly once.
-          const initialPayload = syncContext.allowCreate
-            ? {
-                profiles: state.profiles, profilesUpdatedAt: state.profilesUpdatedAt || 0,
-                profilesFieldUpdatedAt: state.profilesFieldUpdatedAt || { A: 0, B: 0 },
-                categories: getCategories(), categoriesUpdatedAt: state.categoriesUpdatedAt || 0,
-                items: state.items, deletedIds: state.deletedIds || {},
-                deletedCategories: state.deletedCategories || {},
-              }
-            : { items: [] };
+        if (cursor === null && syncContext.allowCreate) {
+          // Create a new room without asking PostgREST to echo the full library
+          // back in one response. The journal is then pulled in bounded pages.
+          const initialPayload = {
+            profiles: state.profiles, profilesUpdatedAt: state.profilesUpdatedAt || 0,
+            profilesFieldUpdatedAt: state.profilesFieldUpdatedAt || { A: 0, B: 0 },
+            categories: getCategories(), categoriesUpdatedAt: state.categoriesUpdatedAt || 0,
+            items: state.items, deletedIds: state.deletedIds || {},
+            deletedCategories: state.deletedCategories || {},
+          };
           const initialResponse = await fetch(`${syncContext.url}/rest/v1/rpc/kinopolka_sync_room_delta`, {
             method: 'POST',
             headers: sbHeaders({ 'Accept': 'application/json' }),
             body: JSON.stringify({
               p_room_id: syncContext.room, p_data: initialPayload,
-              p_change_id: makeCloudChangeId(), p_since_revision: null,
-              p_create_if_missing: syncContext.allowCreate,
+              p_change_id: makeCloudChangeId(), p_since_revision: 0,
+              p_create_if_missing: true,
             }),
           });
           if (initialResponse.status === 404) throw Object.assign(new Error('delta RPC unavailable'), { deltaUnavailable: true });
-          if (!initialResponse.ok) throw new Error(`Начальная загрузка комнаты HTTP ${initialResponse.status}: ${(await initialResponse.text()).slice(0, 220)}`);
-          const initial = await initialResponse.json();
+          if (!initialResponse.ok) throw new Error(`Создание комнаты HTTP ${initialResponse.status}: ${(await initialResponse.text()).slice(0, 220)}`);
+          const created = await initialResponse.json();
           if (!isCurrentCloudContext(syncContext)) return;
-          if (!initial || !initial.data || !Array.isArray(initial.data.items)) throw new Error('Supabase не вернул начальный снимок комнаты.');
-          const changed = mergeRemoteData(initial.data);
-          if (changed) renderAll();
-          acknowledgeCloudPosters(initial.data.items);
+          if (!created || !Number.isSafeInteger(Number(created.revision))) throw new Error('Supabase не подтвердил создание комнаты.');
+          cloudConfig.allowCreate = false;
+          saveCloudConfig();
+          // Pull the create journal entry from revision zero; response is small.
+          cursor = 0;
+          setCloudRevision(cursor);
+        } else if (cursor === null) {
+          // Bootstrap existing rooms through a keyset-paginated snapshot. The
+          // revision is captured on page one; later concurrent writes are replayed
+          // from the journal after all snapshot pages have been durably applied.
+          let afterId = null;
+          let snapshotRevision = null;
+          let hasMoreSnapshot = true;
+          const bootstrapItems = [];
+          let snapshotMeta = null;
+          while (hasMoreSnapshot) {
+            const snapshotResponse = await fetch(`${syncContext.url}/rest/v1/rpc/kinopolka_room_snapshot_page`, {
+              method: 'POST',
+              headers: sbHeaders({ 'Accept': 'application/json' }),
+              body: JSON.stringify({
+                p_room_id: syncContext.room,
+                p_after_id: afterId,
+                p_limit: 5,
+                p_snapshot_revision: snapshotRevision,
+              }),
+            });
+            if (snapshotResponse.status === 404) throw Object.assign(new Error('snapshot page RPC unavailable'), { deltaUnavailable: true });
+            if (!snapshotResponse.ok) throw new Error(`Загрузка страницы библиотеки HTTP ${snapshotResponse.status}: ${(await snapshotResponse.text()).slice(0, 220)}`);
+            const snapshotPage = await snapshotResponse.json();
+            if (!isCurrentCloudContext(syncContext)) return;
+            if (!snapshotPage || !snapshotPage.data || !Array.isArray(snapshotPage.data.items)
+                || !Number.isSafeInteger(Number(snapshotPage.snapshot_revision))) {
+              throw new Error('Supabase вернул некорректную страницу библиотеки.');
+            }
+            if (snapshotRevision === null) snapshotRevision = Number(snapshotPage.snapshot_revision);
+            if (Number(snapshotPage.snapshot_revision) !== snapshotRevision) {
+              throw new Error('Revision первоначального снимка изменилась во время загрузки.');
+            }
+            snapshotMeta = snapshotPage.data;
+            bootstrapItems.push(...snapshotPage.data.items);
+            const changed = mergeRemoteData(snapshotPage.data);
+            if (changed) renderAll();
+            saveState(true);
+            hasMoreSnapshot = snapshotPage.has_more === true;
+            if (hasMoreSnapshot) {
+              const nextAfterId = String(snapshotPage.next_after_id || '');
+              if (!nextAfterId || nextAfterId === afterId) throw new Error('Supabase вернул некорректный курсор страницы библиотеки.');
+              afterId = nextAfterId;
+            }
+          }
+          acknowledgeCloudPosters(bootstrapItems);
           cloudSyncAckByRoom[cloudRoomStoreId(syncContext.room, syncContext.url)] = {
-            profilesFieldUpdatedAt: initial.data.profilesFieldUpdatedAt || {},
-            categoriesUpdatedAt: Number(initial.data.categoriesUpdatedAt) || 0,
-            deletedIds: initial.data.deletedIds || {},
-            deletedCategories: initial.data.deletedCategories || {},
+            profilesFieldUpdatedAt: snapshotMeta.profilesFieldUpdatedAt || {},
+            categoriesUpdatedAt: Number(snapshotMeta.categoriesUpdatedAt) || 0,
+            deletedIds: snapshotMeta.deletedIds || {},
+            deletedCategories: snapshotMeta.deletedCategories || {},
           };
           persistRoomStore(CLOUD_SYNC_ACK_KEY, cloudSyncAckByRoom);
-          // Persist merged data before advancing the cursor, so a crash cannot
-          // acknowledge a snapshot that was not durably stored locally.
+          // Persist all pages before acknowledging the captured snapshot revision.
           saveState(true);
-          setCloudRevision(initial.revision);
-          if (syncContext.allowCreate) {
-            cloudConfig.allowCreate = false;
-            saveCloudConfig();
-          }
-          cursor = getCloudRevision();
+          setCloudRevision(snapshotRevision);
+          cursor = snapshotRevision;
         }
         if (cursor !== null && pushLocal) {
           let pending = cloudPendingByRoom[cloudRoomStoreId(syncContext.room, syncContext.url)];
