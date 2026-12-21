@@ -61,4 +61,16 @@ assert.match(leaseMigration, /p_agent_id is null or p_agent_id !~/);
 assert.match(leaseMigration, /p_lease_seconds is null/);
 assert.match(leaseMigration, /lease_owner is distinct from p_agent_id/);
 
+const snapshotMigration = readFileSync(
+  new URL('../supabase/migrations/202612210001_paginated_room_snapshot.sql', import.meta.url),
+  'utf8'
+).toLowerCase();
+assert.match(snapshotMigration, /create or replace function public\.kinopolka_room_snapshot_page\(/);
+assert.match(snapshotMigration, /p_limit integer default 5/);
+assert.match(snapshotMigration, /p_snapshot_revision bigint default null/);
+assert.match(snapshotMigration, /room_snapshot_changed_restart/);
+assert.match(snapshotMigration, /grant execute on function public\.kinopolka_room_snapshot_page\(text, text, integer, bigint\) to anon/);
+assert.match(html, /rest\/v1\/rpc\/kinopolka_room_snapshot_page/);
+
+
 console.log('Supabase room access contract: passed');
