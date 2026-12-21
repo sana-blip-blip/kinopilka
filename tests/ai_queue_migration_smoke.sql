@@ -481,6 +481,16 @@ begin
   if not v_denied then
     raise exception 'delta pull accepted a wrong room token';
   end if;
+
+  v_denied := false;
+  begin
+    perform public.kinopolka_room_snapshot_page('ci-room', null, 5, null);
+  exception when insufficient_privilege then
+    v_denied := true;
+  end;
+  if not v_denied then
+    raise exception 'snapshot page RPC accepted a wrong room token';
+  end if;
 end
 $wrong_token_test$;
 
