@@ -39,6 +39,8 @@ jobs:
         run: node tests/cloud_snapshot_contract.mjs
       - name: Check Supabase room access security contract
         run: node tests/security_contract.mjs
+      - name: Check diagnostics logging contract
+        run: node tests/diagnostics_contract.mjs
       - name: Apply every SQL migration in filename order
         env:
           PGPASSWORD: postgres
